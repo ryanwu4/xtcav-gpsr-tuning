@@ -131,6 +131,35 @@ def main():
               f"{r['bc14_peak_scan_sim_aligned']:+.2f}", flush=True)
     (OUT / "step_selection.json").write_text(json.dumps(res, indent=1))
     figure(res, OUT / "figures" / "step_selection.png")
+    off_window(res)
+
+
+def off_window(res):
+    """Window of the TCAV-off run 16035 (no separation to compare): on each side of its BC14 BLEN
+    plateau, the steps at least as far from the plateau centre as the streaked runs' windows reach
+    there (median over runs of their closest kept step); L2 reference = BC14 anchor + the streaked
+    runs' median alignment offset."""
+    ds = "E331_16035"
+    mc = json.loads((S2R / "tier1_sim_scans" / ds / "machine_config.json").read_text())
+    sv = np.asarray(mc["L2_scan_vals_deg"], float)
+    b = np.asarray(mc["bc14_blen_per_step"])
+    c = float(np.mean(sv[b >= 0.97 * np.nanmax(b)]))
+    def closest(side):                            # per run its closest kept step on that side; median
+        per_run = []
+        for r in res.values():
+            v, b14 = np.asarray(r["scan_vals_deg"]), r["bc14_peak_scan_real"]
+            ks = [abs(v[i] - b14) for i in r["kept_steps"] if (np.sign(v[i] - b14) == side)]
+            if ks:
+                per_run.append(min(ks))
+        return float(np.median(per_run)) if per_run else None
+    lim = {+1: closest(+1), -1: closest(-1)}
+    keep = [i for i in range(len(sv)) if (lim[int(np.sign(sv[i] - c) or 1)] is not None
+                                          and abs(sv[i] - c) >= lim[int(np.sign(sv[i] - c) or 1)])]
+    delta = float(np.median([r["delta_deg"] for r in res.values()]))
+    out = {"dataset": ds, "bc14_centre_scan": c, "min_distance_deg": {str(k): v for k, v in lim.items()},
+           "l2_ref": L2REF[ds] + delta, "delta_deg": delta, "kept_steps": keep}
+    (OUT / "off_run_window.json").write_text(json.dumps(out, indent=1))
+    print(f"{ds}: {len(keep)} steps (|scan - BC14 centre| >= {lim}), L2_ref {out['l2_ref']:.2f}")
 
 
 if __name__ == "__main__":
