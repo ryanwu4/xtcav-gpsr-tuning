@@ -117,6 +117,22 @@ def anchor_and_crop(frames: np.ndarray) -> torch.Tensor:
 # estimator (audit #5); re-exported here for the existing call sites/tests.
 
 
+def time_since_slew(ds, cls, slew_deg: float = 5.0) -> np.ndarray:
+    """Per shot: seconds since the TCAV phase readback last sat more than `slew_deg` from
+    this shot's streak phase (+-90 deg) with the TCAV on, i.e. since the end of the last flip
+    into this sign (inf for unsigned shots or if never). Times from the 360 Hz pulse IDs."""
+    pid = np.asarray(ds._data["pulseID"]["common_PIDs"], np.int64)
+    t = np.concatenate([[0.0], np.cumsum(np.mod(np.diff(pid), 131040))]) / 360.0
+    amp, ph = np.asarray(cls["amp"], float), np.asarray(cls["phase"], float)
+    since = np.full(len(t), np.inf)
+    for ix, target in ((cls["ix_plus"], 90.0), (cls["ix_neg"], -90.0)):
+        ix = np.asarray(ix, int)
+        slewing = np.where((amp > 10.0) & (np.abs(ph - target) > slew_deg))[0]
+        k = np.searchsorted(slewing, ix) - 1
+        since[ix] = np.where(k >= 0, t[ix] - t[slewing[np.maximum(k, 0)]], np.inf)
+    return since
+
+
 def _tv(a: torch.Tensor, b: torch.Tensor) -> float:
     """Per-image-pair TV distance, same convention as the fit's image loss."""
     return float((a - b).abs().sum(dim=(-2, -1)).mean())
@@ -173,9 +189,14 @@ def repair_frame(frame: np.ndarray, bad: np.ndarray) -> np.ndarray:
 def build_targets(name: str, phase_window_deg: float = 0.2,
                   widen_deg: float = 0.3, off_pool_halfwidth: int = 2,
                   min_shots: int = 5, off_amp_max: float = 1.0,
-                  min_counts_frac: float = 0.2, verbose: bool = True):
-    """Full D1 product for one dataset. Returns a dict of arrays (npz-ready)."""
+                  min_counts_frac: float = 0.2, settle_s: float = 0.0,
+                  min_streak_frac: float = 0.0, verbose: bool = True):
+    """Full D1 product for one dataset. Returns a dict of arrays (npz-ready).
+    settle_s > 0 also drops on-shots less than settle_s after the TCAV phase slew;
+    min_streak_frac > 0 drops on-shots whose rms width along the time axis is below
+    that fraction of the (step, sign) median (shots the TCAV did not streak)."""
     ds, cls, steps_per_shot, a, refs = load_dataset(name)
+    since = time_since_slew(ds, cls)
     # TCAV-OFF AMPLITUDE GATE (audit 2026-08-07, finding #2). The deployed
     # classifier defines off as amp < mean_on_amp - 0.5, which on this dataset
     # is amp < 21.51 and admits 348 of 400 "off" shots at 19.4-21.5, i.e.
@@ -255,8 +276,15 @@ def build_targets(name: str, phase_window_deg: float = 0.2,
             keep, med, win = select_shots(cls, steps_per_shot, step, sign,
                                           phase_window_deg, widen_deg,
                                           min_shots)
+            keep = keep[since[keep] >= settle_s]
             med_phase[si, gi], win_used[si, gi] = med, win
             fr = frames(keep, steps_per_shot) if keep.size else None
+            if fr is not None and min_streak_frac > 0:
+                w = fr.sum(axis=-2)                              # profiles along time
+                x = np.arange(w.shape[-1])
+                c = (w * x).sum(-1) / w.sum(-1)
+                rms = np.sqrt((w * (x - c[:, None]) ** 2).sum(-1) / w.sum(-1))
+                fr = fr[rms >= min_streak_frac * np.median(rms)]
             n_used[si, gi] = 0 if fr is None else fr.shape[0]
             if fr is None:
                 continue
@@ -308,6 +336,7 @@ def build_targets(name: str, phase_window_deg: float = 0.2,
         "pixel_um": PIXEL_UM, "grid": [NY, NX],
         "phase_window_deg": phase_window_deg, "widen_deg": widen_deg,
         "min_shots": min_shots, "off_pool_halfwidth": off_pool_halfwidth,
+        "settle_s": settle_s, "min_streak_frac": min_streak_frac,
         "off_amp_max": off_amp_max,
         "n_off_shots_gated_out": int(ix_off_all.size - ix_off_clean.size),
         "anchor": "image_com (screen.com_center_image, shared with the fit)",

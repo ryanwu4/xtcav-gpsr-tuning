@@ -1,0 +1,54 @@
+
+TEST_15668: 2147 live classified on-shots, 1006 kept by the current rule; centroid per readback degree -31 / +51 px (+ / - streak)
+  time since slew   kept   unstreaked kept   centroid lag + / - [deg of TCAV phase]   readback offset + / - [deg]
+  0.00-0.25  s      3     0               +nan / +nan                              +nan / +nan
+  0.25-0.5   s     50     2               -0.42 / -0.65                              -0.101 / -0.089
+  0.50-0.75  s    102     1               +0.41 / -0.35                              +0.078 / +0.012
+  0.75-1     s     63     0               +0.41 / +0.17                              -0.077 / -0.101
+  1.00-1.5   s    185     0               -0.31 / -0.50                              +0.028 / -0.034
+  1.50-2     s    168     0               +0.19 / -0.57                              +0.019 / -0.099
+  2.00-3     s    301     0               -0.21 / -0.23                              +0.018 / +0.030
+  3.00-5     s     42     0               +0.00 / -0.02                              +0.000 / -0.009
+  5.00-inf   s     92     3               +0.00 / +0.01                              +0.000 / -0.000
+  unstreaked kept shots (step, sign, s after slew, width vs target): 6+ 0.4s 0.12, 23+ 0.5s 0.22, 28+ 6.9s 0.34, 28+ 7.0s 0.39, 29+ 9.1s 0.53, 33+ 0.3s 0.38
+  current targets: median split-half floor 0.115
+  settle 0.5 s : drops  5.3% of kept shots, leaves 4 unstreaked; changes 38 targets by TV median 0.041 (max 0.112) vs 0.034 for as many random shots; targets left with < 5 shots 0
+  settle 0.75 s: drops 15.4% of kept shots, leaves 3 unstreaked; changes 61 targets by TV median 0.056 (max 0.193) vs 0.053 for as many random shots; targets left with < 5 shots 0
+  settle 1 s   : drops 21.7% of kept shots, leaves 3 unstreaked; changes 63 targets by TV median 0.077 (max 0.253) vs 0.061 for as many random shots; targets left with < 5 shots 0
+  image cut    : drops  0.6% of kept shots, leaves 0 unstreaked; changes 5 targets by TV median 0.102 (max 0.236) vs 0.036 for as many random shots; targets left with < 5 shots 0
+
+E300_15671: 2350 live classified on-shots, 1065 kept by the current rule; centroid per readback degree -60 / +40 px (+ / - streak)
+  time since slew   kept   unstreaked kept   centroid lag + / - [deg of TCAV phase]   readback offset + / - [deg]
+  0.00-0.25  s     17     3               -0.52 / -0.44                              -0.099 / -0.150
+  0.25-0.5   s     72     1               -0.37 / -0.66                              -0.070 / -0.020
+  0.50-0.75  s    108     1               -0.33 / +0.25                              -0.104 / +0.006
+  0.75-1     s     70     0               -0.50 / -0.21                              -0.041 / -0.045
+  1.00-1.5   s    181     0               -0.42 / -0.45                              -0.018 / -0.079
+  1.50-2     s    157     0               -0.31 / -0.37                              -0.094 / -0.055
+  2.00-3     s    289     0               -0.22 / -0.28                              -0.050 / +0.048
+  3.00-5     s     48     0               -0.11 / -0.08                              -0.024 / -0.066
+  5.00-inf   s    115     0               +0.00 / +0.00                              +0.003 / +0.002
+  unstreaked kept shots (step, sign, s after slew, width vs target): 8+ 0.3s 0.17, 8+ 0.7s 0.16, 10+ 0.2s 0.41, 13+ 0.2s 0.23, 27+ 0.2s 0.34
+  current targets: median split-half floor 0.075
+  settle 0.5 s : drops  8.4% of kept shots, leaves 1 unstreaked; changes 53 targets by TV median 0.029 (max 0.166) vs 0.024 for as many random shots; targets left with < 5 shots 0
+  settle 0.75 s: drops 18.5% of kept shots, leaves 0 unstreaked; changes 64 targets by TV median 0.044 (max 0.240) vs 0.037 for as many random shots; targets left with < 5 shots 0
+  settle 1 s   : drops 25.1% of kept shots, leaves 0 unstreaked; changes 66 targets by TV median 0.064 (max 0.246) vs 0.044 for as many random shots; targets left with < 5 shots 0
+  image cut    : drops  0.5% of kept shots, leaves 0 unstreaked; changes 4 targets by TV median 0.107 (max 0.240) vs 0.027 for as many random shots; targets left with < 5 shots 0
+
+E300_15673: 2247 live classified on-shots, 984 kept by the current rule; centroid per readback degree -23 / +37 px (+ / - streak)
+  time since slew   kept   unstreaked kept   centroid lag + / - [deg of TCAV phase]   readback offset + / - [deg]
+  0.00-0.25  s     15     5               +0.35 / +0.03                              -0.004 / -0.207
+  0.25-0.5   s     67     1               -0.63 / -0.29                              -0.026 / -0.125
+  0.50-0.75  s     97     1               -0.91 / -0.29                              +0.018 / +0.070
+  0.75-1     s     60     0               -0.62 / -0.47                              +0.054 / -0.172
+  1.00-1.5   s    143     0               -0.42 / +0.16                              +0.001 / -0.033
+  1.50-2     s    165     0               -0.70 / -0.05                              +0.014 / -0.126
+  2.00-3     s    274     1               -0.47 / +0.03                              +0.022 / -0.006
+  3.00-5     s     38     0               +0.00 / -0.66                              +0.000 / -0.040
+  5.00-inf   s    119     0               +0.00 / +0.00                              +0.000 / +0.000
+  unstreaked kept shots (step, sign, s after slew, width vs target): 7+ 0.2s 0.10, 8+ 0.3s 0.06, 11+ 2.8s 0.32, 18+ 0.2s 0.15, 22+ 0.2s 0.14, 28+ 0.2s 0.18, 30+ 0.1s 0.30, 14- 0.7s 0.08
+  current targets: median split-half floor 0.119
+  settle 0.5 s : drops  8.3% of kept shots, leaves 2 unstreaked; changes 47 targets by TV median 0.051 (max 0.303) vs 0.036 for as many random shots; targets left with < 5 shots 0
+  settle 0.75 s: drops 18.2% of kept shots, leaves 1 unstreaked; changes 60 targets by TV median 0.062 (max 0.623) vs 0.048 for as many random shots; targets left with < 5 shots 2
+  settle 1 s   : drops 24.3% of kept shots, leaves 1 unstreaked; changes 62 targets by TV median 0.076 (max 0.623) vs 0.067 for as many random shots; targets left with < 5 shots 5
+  image cut    : drops  0.8% of kept shots, leaves 0 unstreaked; changes 8 targets by TV median 0.131 (max 0.303) vs 0.040 for as many random shots; targets left with < 5 shots 0

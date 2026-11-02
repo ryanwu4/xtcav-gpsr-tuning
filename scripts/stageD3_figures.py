@@ -14,6 +14,9 @@ Reads results/stageD3/{step_selection.json, fits/*.json, render/*.npz} (CPU only
                           measured image on top, then the unfitted model with the fitted groups
                           (resolution, phases + scan gain, machine knobs) switched on in turn,
                           ending at the joint fit; right, each run's window error per row
+  settle.png              shots after a TCAV phase flip (stageD3_settle_check.py): the streak's
+                          centroid lag behind the phase readback, unstreaked shots that pass the
+                          readback cuts, and example frames
   blen.png                bunch-length monitors along each scan: real BLEN after BC14 and in the FF
                           (raw counts) vs the FACET2-S2E coherent-power proxy at the neighbouring
                           markers (stageD3_blen_proxy.py), each normalized to its scan maximum
@@ -352,6 +355,79 @@ def figure_progression(sel):
     plt.close(fig)
 
 
+def figure_settle():
+    """Left: the streak centroid's lag behind the TCAV phase readback after a flip. Middle: each kept
+    shot's streak width against its target's median. Right: unstreaked shots vs typical ones."""
+    p = OUT / "settle_check.npz"
+    if not p.exists():
+        return
+    d = np.load(p)
+    C = {c: i for i, c in enumerate(d["columns"])}
+    runs = [(r, DS[r]) for r in ORDER if DS[r] in d.files]
+    fig = plt.figure(figsize=(13.5, 4.4), facecolor="white")
+    gs = fig.add_gridspec(2, 5, width_ratios=[1.25, 1.25, 0.55, 0.55, 0.55], wspace=0.36, hspace=0.12,
+                          left=0.055, right=0.985, top=0.78, bottom=0.13)
+    ax1, ax2 = fig.add_subplot(gs[:, 0]), fig.add_subplot(gs[:, 1])
+    edges = np.array([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8])
+    for r, ds in runs:
+        a = d[ds]
+        since, kept, sg, dcx, dph, rel = (a[:, C[k]] for k in ("t_since", "kept", "sign", "dcx", "dphase", "rel_rms"))
+        k = kept == 1
+        behind = -dcx / np.where(sg == 0, -1219.0 / 30.5, 1182.0 / 30.5)   # dedicated TCAV cal, px per deg
+        mid, lag, err, rb = [], [], [], []
+        rng = np.random.default_rng(0)
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            m = k & (since >= lo) & (since < hi) & np.isfinite(behind) & (rel >= 0.6)
+            if m.sum() >= 5:
+                boot = [np.median(rng.choice(behind[m], m.sum())) for _ in range(400)]
+                mid.append(0.5 * (lo + hi)); lag.append(np.median(behind[m])); rb.append(-np.median(dph[m]))
+                err.append([lag[-1] - np.percentile(boot, 16), np.percentile(boot, 84) - lag[-1]])
+        x_off = 0.06 * (ORDER.index(r) - 1)
+        ax1.errorbar(np.array(mid) + x_off, lag, yerr=np.array(err).T, fmt="o-", color=RUN_COLORS[ds], lw=1.6,
+                     ms=4.5, elinewidth=1.0, capsize=0, label=f"{r}: beam (screen centroid)")
+        ax1.plot(mid, rb, ":", color=RUN_COLORS[ds], lw=1.2, alpha=0.8)
+        ax2.scatter(since[k], rel[k], s=5, color=RUN_COLORS[ds], alpha=0.35, lw=0)
+        u = k & (rel < 0.6)
+        ax2.scatter(since[u], rel[u], s=34, facecolor="white", edgecolor=RUN_COLORS[ds], lw=1.4, zorder=3)
+    ax1.plot([], [], ":", color=MUTED, label="phase readback, same shots (dotted)")
+    ax1.axhline(0, color=FAINT, lw=0.8)
+    ax1.set_xlim(0, 8); ax1.set_xlabel("time since the phase readback finished slewing [s]", fontsize=8.5)
+    ax1.set_ylabel("TCAV phase behind its settled value [deg]", fontsize=8.5)
+    ax1.set_title("The beam's TCAV phase lags the readback\nfor ~2–3 s after a flip", fontsize=10, loc="left",
+                  color=INK)
+    ax1.legend(fontsize=7, frameon=False, loc="upper right")
+    ax2.axhline(0.6, color=MUTED, lw=0.8, ls="--")
+    ax2.text(7.9, 0.63, "unstreaked below 0.6×", ha="right", va="bottom", fontsize=7.5, color=MUTED)
+    ax2.set_xlim(0, 8); ax2.set_ylim(0, 1.8)
+    ax2.set_xlabel("time since the phase readback finished slewing [s]", fontsize=8.5)
+    ax2.set_ylabel("streak width / its target's median", fontsize=8.5)
+    ax2.set_title("Unstreaked shots (circles) pass the\nreadback cuts, mostly < 0.7 s after a flip", fontsize=10,
+                  loc="left", color=INK)
+    for ax in (ax1, ax2):
+        ax.tick_params(labelsize=8, colors=MUTED)
+        for sp in ("top", "right"):
+            ax.spines[sp].set_visible(False)
+    if "examples_15673" in d.files:
+        ex, em = d["examples_15673"], json.loads(str(d["examples_meta"]))
+        for j in range(min(3, len(em))):
+            for row in (0, 1):
+                ax = fig.add_subplot(gs[row, 2 + j])
+                im = ex[2 * j + row][30:270, 40:430]
+                ax.imshow(im, origin="lower", aspect="auto", cmap="viridis", vmin=0, vmax=np.percentile(im, 99.8))
+                ax.set_xticks([]); ax.set_yticks([])
+                for sp in ax.spines.values():
+                    sp.set_visible(False)
+                if row == 0:
+                    ax.set_title(f"step {em[j]['step']}, {em[j]['sign']} streak\n{em[j]['t_since']:.1f} s after slew",
+                                 fontsize=7.5, color=MUTED)
+                if j == 0:
+                    ax.set_ylabel("kept, unstreaked" if row == 0 else "typical, same step", fontsize=8)
+        fig.text(0.60, 0.955, "15673 examples: phase readback 90.0°, full amplitude in all six", fontsize=10,
+                 color=INK)
+    fig.savefig(FIG / "settle.png", dpi=170, facecolor="white")
+    plt.close(fig)
+
+
 XTCAV = Path("/home/rwu4/photoinjector-rl/XTCAV_analysis")
 BLEN_PV = {"BC11": ("BSA_List_S11", "BLEN_LI11_359_BRAW"), "BC14": ("BSA_List_S14", "BLEN_LI14_888_BRAW"),
            "FF": ("BSA_List_S20", "BLEN_LI20_3014_BRAW")}
@@ -435,6 +511,7 @@ def main():
     figure_transfer(sel, summary)
     figure_gallery(sel)
     figure_progression(sel)
+    figure_settle()
     figure_blen(sel, summary)
     arms = (("J_win", "J_full", "J_win_drift", "J_win_g") + tuple(f"LORO{r}" for r in ORDER)
             + tuple(f"LOROg{r}" for r in ORDER)

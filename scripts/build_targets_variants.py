@@ -13,7 +13,7 @@ row-distortion correction applied to the real frames (E300_15673 by default;
 Everything else is build_targets verbatim. CPU, slac-rl:
 
   PYTHONPATH=$PWD/src MPLBACKEND=Agg python scripts/build_targets_variants.py --variant clean \
-    [--dataset E300_15671]
+    [--dataset E300_15671] [--settle-s 1.0] [--min-streak-frac 0.6]
 
 -> results/stageD2/15673/targets_rowref_<variant>.npz for E300_15673,
    results/stageD3/<number>/targets_rowref_<variant>.npz for the others
@@ -57,6 +57,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--variant", choices=["clean", "none"], required=True)
     ap.add_argument("--dataset", default="E300_15673")
+    ap.add_argument("--settle-s", type=float, default=0.0,
+                    help="also drop on-shots less than this many seconds after the TCAV phase slew")
+    ap.add_argument("--min-streak-frac", type=float, default=0.0,
+                    help="also drop on-shots streaked less than this fraction of their target's median")
     args = ap.parse_args()
     orig = tr.load_dataset
 
@@ -66,10 +70,12 @@ def main():
         return ds, cls, sps, a, refs
 
     tr.load_dataset = patched
-    res = tr.build_targets(args.dataset)
+    res = tr.build_targets(args.dataset, settle_s=args.settle_s, min_streak_frac=args.min_streak_frac)
     out = OUT if args.dataset == "E300_15673" else OUT.parents[1] / "stageD3" / args.dataset.rsplit("_", 1)[1]
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"targets_rowref_{args.variant}.npz"
+    tag = (f"_settle{args.settle_s:g}" if args.settle_s else "") + \
+        (f"_streak{args.min_streak_frac:g}" if args.min_streak_frac else "")
+    path = out / f"targets_rowref_{args.variant}{tag}.npz"
     np.savez_compressed(path, **res)
     print(f"-> {path}")
 

@@ -68,6 +68,7 @@ HYP = (True, True)        # flip rows, swap signs: the D2 orientation winner (fl
 L1_SIGMA_DEG = 2.0        # Ryan: readback start, wide prior; the fitted inter-run gaps are a result
 L2_SIGMA_DEG = 1.0        # the July alignment used the 2024 golden injector beam (fit-choice spread ~1.5 deg)
 MODEL = "cnf_wide"        # models/c_b3w_ema
+TARGETS_TAG = ""          # --targets-tag: use targets_rowref_clean_<tag>.npz, outputs <arm>_<tag>
 
 
 def arm_spec(arm):
@@ -228,8 +229,9 @@ def run_arm(arm, restarts, iters, device, seed0=0):
     out = {"arm": arm, "runs": list(runs), "mode": mode, "drift": drift, "held_out": held,
            "run_gain": run_gain,
            "model": MODEL, "l1_sigma_deg": L1_SIGMA_DEG, "l2_sigma_deg": L2_SIGMA_DEG,
-           "meta": meta, "fits": [], "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
-    tag = arm if seed0 == 0 else f"{arm}_s{seed0}"   # extra restarts go to their own file
+           "targets_tag": TARGETS_TAG, "meta": meta, "fits": [], "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
+    tag = arm + (f"_{TARGETS_TAG}" if TARGETS_TAG else "")
+    tag = tag if seed0 == 0 else f"{tag}_s{seed0}"   # extra restarts go to their own file
     path = OUT / "fits" / f"{tag}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     best, best_loss = None, np.inf
@@ -290,7 +292,13 @@ def main():
     ap.add_argument("--restarts", type=int, default=2)
     ap.add_argument("--iters", type=int, default=ITERS)
     ap.add_argument("--seed0", type=int, default=0, help="first restart seed (>0 writes <arm>_s<seed0>.json)")
+    ap.add_argument("--targets-tag", default="", help="e.g. settle1: targets_rowref_clean_settle1.npz")
     args = ap.parse_args()
+    if args.targets_tag:
+        global TARGETS_TAG
+        TARGETS_TAG = args.targets_tag
+        for r in RUNS.values():
+            r["targets"] = r["targets"].replace(".npz", f"_{TARGETS_TAG}.npz")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     for arm in args.arms:
         t0 = time.time()
