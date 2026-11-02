@@ -532,9 +532,28 @@ class ForwardModel(torch.nn.Module):
         # the same exit plane, so the same back-drift applies.)
         self.handoff_back_drift_m = float(setup.spec["meta"]["tdc_length_m"])
 
+    def attach_session_knobs(self, mask) -> None:
+        """Stage E multi-session fits: knobs where `mask` (bool over the fitted knobs) is True take
+        this model's own raw value (delta_sess_raw) instead of delta_raw, which several session
+        models may share (the same Parameter object assigned to each)."""
+        m = torch.as_tensor(mask, dtype=torch.bool, device=self.delta_raw.device)
+        self.register_buffer("sess_mask", m)
+        self.delta_sess_raw = torch.nn.Parameter(torch.zeros_like(self.delta_raw))
+
+    def bounded(self, raw: torch.Tensor) -> torch.Tensor:
+        """Raw knob parameters -> normalized deltas inside the box (the delta_norm transform)."""
+        t = torch.tanh(raw)
+        lo = getattr(self.s, "bound_lo", None)
+        if lo is None:
+            return self.s.bound_norm * t
+        return torch.where(t >= 0, t * self.s.bound_hi, t * lo)
+
     @property
     def delta_norm(self) -> torch.Tensor:
-        t = torch.tanh(self.delta_raw)
+        raw = self.delta_raw
+        if getattr(self, "sess_mask", None) is not None:
+            raw = torch.where(self.sess_mask, self.delta_sess_raw, self.delta_raw)
+        t = torch.tanh(raw)
         lo = getattr(self.s, "bound_lo", None)
         if lo is None:  # symmetric bound (Stage C/D)
             return self.s.bound_norm * t
@@ -913,25 +932,35 @@ def run_fit_chunked(model: ForwardModel, targets, target_splits, lam,
                     prior="ridge", student_nu=4.0, l2ref_sigma_deg=0.3,
                     nu_y_sigma_ln=None, sdelta_sigma_ln=None, ex_sigma_ln=None,
                     dtr_sigma_frac=None, off_step_weights=None, verbose=False,
-                    l1ref_sigma_deg=0.5, lam_cal=None):
+                    l1ref_sigma_deg=0.5, lam_cal=None, subset_frac=None, subset_seed=0,
+                    subset_tail=0.0):
     """run_fit with gradient accumulation over step chunks (Stage D: the 66-image
     + off-channel graph OOMs an 80 GB GPU in one backward; per-chunk backwards
     keep peak memory ~ chunk/B of the full graph). Loss identical to map_loss:
     per-image TVs enter a weighted MEAN over all 2B images (chunk losses are
     scaled by chunk_len/B before backward), the split term likewise, the off
-    term a mean over W off images, priors added once."""
+    term a mean over W off images, priors added once.
+
+    subset_frac: each iteration uses a random subset of that fraction of the steps (seeded by
+    subset_seed), with the image, split and (combined) off means taken over the subset, so the
+    loss is an unbiased estimate of the full one. None = every step every iteration. subset_tail:
+    the last fraction of the iterations uses every step again (lets the fit settle at low lr)."""
     opt = torch.optim.Adam([p for p in model.parameters() if p.requires_grad], lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=iters,
                                                        eta_min=lr * 0.05)
     B = model.base.shape[0]
     W = model.base_off.shape[0] if (targets_off is not None and w_off > 0) else 0
     hist = []
+    rng = np.random.default_rng(subset_seed)
     for i in range(iters):
         opt.zero_grad()
         tot = 0.0
         combined = W == B  # off channel rides the SAME flow sample (forward_full)
-        for lo in range(0, B, chunk):
-            rows = list(range(lo, min(lo + chunk, B)))
+        sub = subset_frac and i < iters * (1.0 - subset_tail)
+        sel = np.sort(rng.permutation(B)[:max(1, int(round(subset_frac * B)))]) if sub else np.arange(B)
+        nb = len(sel)
+        for lo in range(0, nb, chunk):
+            rows = sel[lo:lo + chunk].tolist()
             if combined:
                 imgs, splits, off = model.forward_full(rows=rows)
             else:
@@ -942,16 +971,16 @@ def run_fit_chunked(model: ForwardModel, targets, target_splits, lam,
             per_img = diff.sum(dim=(-2, -1))
             if step_weights is not None:
                 per_img = per_img * step_weights[:, rows]
-            l = per_img.sum() / (2 * B)
+            l = per_img.sum() / (2 * nb)
             d_split = (splits - target_splits[:, rows]).abs()
             if step_weights is not None:  # a zero-weight step (held out / no target) is out
                 d_split = d_split * (step_weights[:, rows] > 0)
-            l = l + w_q * d_split.sum() / (2 * B)
+            l = l + w_q * d_split.sum() / (2 * nb)
             if combined:
                 d_off = (off - targets_off[rows]).abs().sum(dim=(-2, -1))
                 if off_step_weights is not None:
                     d_off = d_off * off_step_weights[rows]
-                l = l + w_off * d_off.sum() / W
+                l = l + w_off * d_off.sum() / nb
             l.backward()
             tot += float(l)
         if not combined:

@@ -20,6 +20,7 @@ Everything else is build_targets verbatim. CPU, slac-rl:
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -35,8 +36,9 @@ OUT = REPO / "results" / "stageD2" / "15673"
 def clean_refs(a, cls, steps_per_shot, pool=2, off_amp_max=1.0):
     xtcav, _ = tr._import_deployed()
     amp = np.asarray(cls["amp"], float)
-    ix_off = np.asarray(cls["ix_off"], int)
-    clean = ix_off[amp[ix_off] < off_amp_max]
+    # amp < off_amp_max directly: identical to ix_off & amp < max on runs with on-shots, and it also
+    # works on an all-off run (E331_16035), where the classifier finds no on-amplitude and no ix_off
+    clean = np.where(amp < off_amp_max)[0]
 
     def ref(inds, step):
         frames = [np.asarray(a.get_image(int(i)).data, float) for i in inds]
@@ -62,17 +64,32 @@ def main():
     ap.add_argument("--min-streak-frac", type=float, default=0.6,
                     help="drop on-shots streaked less than this fraction of their target's median "
                          "(default 0.6 from 2026-11-02; 0 reproduces the earlier targets)")
+    ap.add_argument("--row-ref-from", default=None,
+                    help="take the (global) TCAV-off row-distortion reference from this dataset, e.g. "
+                         "E331_16035 for the single-sign E331 runs, which have no TCAV-off shots")
+    ap.add_argument("--off-pool", type=int, default=2, help="TCAV-off target pooling half-width [steps]")
     args = ap.parse_args()
     orig = tr.load_dataset
+    ext = None
+    if args.row_ref_from:
+        _, cls_r, sps_r, a_r, _ = orig(args.row_ref_from)
+        ext = {None: clean_refs(a_r, cls_r, sps_r)[None]}
 
     def patched(name):
         ds, cls, sps, a, refs = orig(name)
-        refs = {} if args.variant == "none" else clean_refs(a, cls, sps)
+        refs = {} if args.variant == "none" else (ext if ext is not None else clean_refs(a, cls, sps))
         return ds, cls, sps, a, refs
 
     tr.load_dataset = patched
-    res = tr.build_targets(args.dataset, settle_s=args.settle_s, min_streak_frac=args.min_streak_frac)
-    out = OUT if args.dataset == "E300_15673" else OUT.parents[1] / "stageD3" / args.dataset.rsplit("_", 1)[1]
+    res = tr.build_targets(args.dataset, settle_s=args.settle_s, min_streak_frac=args.min_streak_frac,
+                           off_pool_halfwidth=args.off_pool)
+    res["provenance"] = np.array(json.dumps({**json.loads(str(res["provenance"])),
+                                             "row_ref_from": args.row_ref_from or args.dataset}))
+    if args.dataset == "E300_15673":
+        out = OUT
+    else:
+        exp, num = args.dataset.rsplit("_", 1)
+        out = OUT.parents[1] / ("stageE" if exp == "E331" else "stageD3") / num
     out.mkdir(parents=True, exist_ok=True)
     tag = (f"_settle{args.settle_s:g}" if args.settle_s else "") + \
         (f"_streak{args.min_streak_frac:g}" if args.min_streak_frac else "")

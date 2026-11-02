@@ -45,6 +45,22 @@ sys.path.insert(0, str(XTCAV_ROOT / "yiheng" / "XTCAV_analysis_script"))
 # (twobunch-s2e-rl/scripts/xtcav_real_features.py — kept in sync by
 # tests/test_targets_real.py).
 HAND_CROP = (200, 0, 650, 300)
+# E331 (2026-05-01): the DTOTR2 ROI differs per run (MinX 382/394, MinY 124/112) and the beam
+# walks over most of the sensor width, so the hand crop covers the full sensor width and is
+# placed in PHYSICAL sensor coordinates (oriented rows <- MinX, cols <- MinY, no flips; daq2npz
+# daq_io.oriented_origin_mm): hand-crop row r = sensor row E331_ROW0 + r for every E331 run, so one
+# TCAV-off row-distortion reference (16035) applies to all of them.
+E331_ROW0, E331_COL0, E331_WIDTH = 382, 112, 826
+
+
+def hand_crop_for(ds, name: str) -> tuple:
+    """(left, upper, right, lower) hand crop: HAND_CROP for E300/TEST, the physically aligned
+    full-width crop for E331 (zero padded outside the run's ROI)."""
+    if not name.startswith("E331"):
+        return HAND_CROP
+    md = ds.metadata["DTOTR2"]
+    left, upper = E331_COL0 - int(md["MinY_RBV"]), E331_ROW0 - int(md["MinX_RBV"])
+    return (left, upper, left + E331_WIDTH, upper + 300)
 HOT_PIX_THRESHOLD = 1e3
 NOISE_THRESHOLD = 35
 MEDIAN_FILTER = 3
@@ -71,13 +87,16 @@ def load_dataset(name: str):
     steps_per_shot = np.asarray(xtcav.get_shot_steps(ds))
     a = xtcav.XTCAVAnalysis(
         ds, cam="DTOTR2", d_nom=D_NOM, chargeCal=1.0,
-        hand_crop=HAND_CROP, auto_crop=None,
+        hand_crop=hand_crop_for(ds, name), auto_crop=None,
         hot_pix_threshold=HOT_PIX_THRESHOLD, noise_threshold=NOISE_THRESHOLD,
         median_filter=MEDIAN_FILTER,
     )
-    refs = xtcav.build_step_distortion_references(a, cls,
-                                                  steps_per_shot=steps_per_shot,
-                                                  verbose=False)
+    try:
+        refs = xtcav.build_step_distortion_references(a, cls,
+                                                      steps_per_shot=steps_per_shot,
+                                                      verbose=False)
+    except RuntimeError:   # no TCAV-off shots (E331 single-sign runs): reference from elsewhere
+        refs = {}
     return ds, cls, steps_per_shot, a, refs
 
 
@@ -128,6 +147,8 @@ def time_since_slew(ds, cls, slew_deg: float = 5.0) -> np.ndarray:
     for ix, target in ((cls["ix_plus"], 90.0), (cls["ix_neg"], -90.0)):
         ix = np.asarray(ix, int)
         slewing = np.where((amp > 10.0) & (np.abs(ph - target) > slew_deg))[0]
+        if not slewing.size:          # never slews (single-sign E331 runs): inf, as before any flip
+            continue
         k = np.searchsorted(slewing, ix) - 1
         since[ix] = np.where(k >= 0, t[ix] - t[slewing[np.maximum(k, 0)]], np.inf)
     return since
@@ -206,14 +227,18 @@ def build_targets(name: str, phase_window_deg: float = 0.2,
     # 117-145 um clean vs 426-1120 um contaminated). Keep only true zeros.
     amp_all = np.asarray(cls["amp"], float)
     ix_off_all = np.asarray(cls["ix_off"], int)
-    ix_off_clean = ix_off_all[amp_all[ix_off_all] < off_amp_max]
+    # = ix_off & amp < max on runs with on-shots; also covers an all-off run (no on-amplitude, no ix_off)
+    ix_off_clean = np.where(amp_all < off_amp_max)[0]
     if verbose:
         print(f"  off-shot gate (amp < {off_amp_max}): {ix_off_clean.size}/"
               f"{ix_off_all.size} kept (mean_on_amp {cls['mean_on_amp']:.2f})",
               flush=True)
-    if ix_off_clean.size == 0:
-        raise RuntimeError("off-shot amplitude gate removed every off shot")
-    steps = np.unique(steps_per_shot[np.asarray(cls["ix_plus"], int)])
+    if ix_off_clean.size == 0:     # E331 single-sign runs: no TCAV-off shots, off targets stay empty
+        print("  no TCAV-off shots: off targets left empty (weight 0 in the fit)", flush=True)
+    # steps with on-shots of either sign (E331 runs have one TCAV sign each; for E300 the
+    # interleaved signs give the same steps as ix_plus alone); TCAV-off runs: steps of the off shots
+    on = np.concatenate([np.asarray(cls["ix_plus"], int), np.asarray(cls["ix_neg"], int)])
+    steps = np.unique(steps_per_shot[on if on.size else ix_off_clean])
     steps = steps[steps >= 0]
     n_steps = len(steps)
     scan_vals = np.asarray(ds.params["scanVals"], float)
@@ -330,7 +355,7 @@ def build_targets(name: str, phase_window_deg: float = 0.2,
     ys, xs = np.where(bad_map)
 
     provenance = {
-        "dataset": name, "hand_crop": HAND_CROP,
+        "dataset": name, "hand_crop": a._hand_crop,
         "hot_pix_threshold": HOT_PIX_THRESHOLD,
         "noise_threshold": NOISE_THRESHOLD, "median_filter": MEDIAN_FILTER,
         "pixel_um": PIXEL_UM, "grid": [NY, NX],
@@ -338,7 +363,7 @@ def build_targets(name: str, phase_window_deg: float = 0.2,
         "min_shots": min_shots, "off_pool_halfwidth": off_pool_halfwidth,
         "settle_s": settle_s, "min_streak_frac": min_streak_frac,
         "off_amp_max": off_amp_max,
-        "n_off_shots_gated_out": int(ix_off_all.size - ix_off_clean.size),
+        "n_off_shots_gated_out": int(max(ix_off_all.size - ix_off_clean.size, 0)),
         "anchor": "image_com (screen.com_center_image, shared with the fit)",
         "orientation": "canonical camera frame; rows=y/energy, plus=ix_plus",
         "row_distortion_correction": "per-step off-shot references (deployed)",

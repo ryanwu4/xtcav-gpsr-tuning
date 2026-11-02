@@ -71,6 +71,8 @@ MODEL = "cnf_wide"        # models/c_b3w_ema
 TARGETS_TAG = ""          # --targets-tag: use targets_rowref_clean_<tag>.npz, outputs <arm>_<tag>
 N_PARTICLES = None        # --n-particles: override the config's particles per bunch
 OUT_TAG = ""              # --out-tag: suffix on the output names (e.g. a speed-up variant)
+SUBSET_FRAC = None        # --subset-frac: random fraction of the steps per iteration
+SUBSET_TAIL = 0.0         # --subset-tail: last fraction of the iterations on every step
 
 
 def arm_spec(arm):
@@ -147,14 +149,15 @@ def make_model(cfg, setup, base, ridx, scan, device, seed=0, rng=None, run_gain=
     return m, cfg_d2
 
 
-def fit(m, tgt, cfg, cfg_d2, iters):
+def fit(m, tgt, cfg, cfg_d2, iters, seed=0):
     return run_fit_chunked(
         m, tgt["images"], tgt["splits"], lam=float(cfg_d2["lambda_reach"]), iters=iters, lr=0.04,
         w_q=float(cfg.get("w_charge_split", 0.1)), chunk=CHUNK, mask=tgt["mask"],
         step_weights=tgt["weights"], targets_off=tgt["off"], w_off=float(cfg.get("w_off", 0.1)),
         prior="ridge", l2ref_sigma_deg=L2_SIGMA_DEG, nu_y_sigma_ln=cfg.get("nu_y_prior_sigma"),
         dtr_sigma_frac=cfg.get("dtr_prior_sigma_frac"), off_step_weights=tgt["off_weights"],
-        l1ref_sigma_deg=L1_SIGMA_DEG, lam_cal=float(cfg_d2["lambda_cal"]))
+        l1ref_sigma_deg=L1_SIGMA_DEG, lam_cal=float(cfg_d2["lambda_cal"]),
+        subset_frac=SUBSET_FRAC, subset_seed=seed, subset_tail=SUBSET_TAIL)
 
 
 def evaluate(m, tgt, cfg):
@@ -231,7 +234,7 @@ def run_arm(arm, restarts, iters, device, seed0=0):
     runs, mode, drift, held, run_gain = arm_spec(arm)
     cfg, setup, base, ridx, scan, tgt, meta = build(runs, mode, drift, device)
     out = {"arm": arm, "runs": list(runs), "mode": mode, "drift": drift, "held_out": held,
-           "run_gain": run_gain,
+           "run_gain": run_gain, "n_particles": int(cfg["n_particles"]), "chunk": CHUNK, "subset_frac": SUBSET_FRAC, "subset_tail": SUBSET_TAIL,
            "model": MODEL, "l1_sigma_deg": L1_SIGMA_DEG, "l2_sigma_deg": L2_SIGMA_DEG,
            "targets_tag": TARGETS_TAG, "meta": meta, "fits": [], "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
     tag = arm + (f"_{TARGETS_TAG}" if TARGETS_TAG else "") + OUT_TAG
@@ -243,7 +246,7 @@ def run_arm(arm, restarts, iters, device, seed0=0):
         rng = np.random.default_rng(1000 + s) if s else None
         m, cfg_d2 = make_model(cfg, setup, base, ridx, scan, device, seed=s, rng=rng, run_gain=run_gain)
         t0 = time.time()
-        res = fit(m, tgt, cfg, cfg_d2, iters)
+        res = fit(m, tgt, cfg, cfg_d2, iters, seed=s)
         hist = res.pop("loss_history")
         parts = evaluate(m, tgt, cfg)
         res.update(seed=s, final_img_loss=parts["img"], final_off_loss=parts["off"],
@@ -300,9 +303,11 @@ def main():
     ap.add_argument("--n-particles", type=int, default=None, help="particles per bunch (default: config)")
     ap.add_argument("--chunk", type=int, default=None, help="steps per forward/backward chunk")
     ap.add_argument("--out-tag", default="", help="suffix on output names, e.g. _n16k")
+    ap.add_argument("--subset-frac", type=float, default=None, help="random fraction of steps per iteration")
+    ap.add_argument("--subset-tail", type=float, default=0.0, help="last fraction of iterations on all steps")
     args = ap.parse_args()
-    global N_PARTICLES, OUT_TAG, CHUNK
-    N_PARTICLES, OUT_TAG = args.n_particles, args.out_tag
+    global N_PARTICLES, OUT_TAG, CHUNK, SUBSET_FRAC, SUBSET_TAIL
+    N_PARTICLES, OUT_TAG, SUBSET_FRAC, SUBSET_TAIL = args.n_particles, args.out_tag, args.subset_frac, args.subset_tail
     if args.chunk:
         CHUNK = args.chunk
     if args.targets_tag:

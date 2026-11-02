@@ -1,0 +1,367 @@
+"""Stage E: one state fit over several sessions: E300 (2026-04-15) and E331 (2026-05-01).
+
+Each session gets its own ForwardModel (its own spectrometer optics in the Cheetah segment, TCAV
+voltage from its own calibration, vertical image scale, and per-run L1 / L2 reference / L2 scan
+gain); the models share parameter TENSORS according to the variant (Ryan, 2026-11-02):
+
+  A  one machine state: all 31 machine knobs shared, except per session the cathode charge and
+     the laser-delay offset (attach_session_knobs); image blur and the FF quad trims shared
+  B  separate machine states: every machine knob per session; only the image blur shared
+     (the "model-error" term)
+
+Session inputs:
+  E300  the three Stage D3 runs, windows from results/stageD3/step_selection.json, image-cut targets
+        (targets_rowref_clean_streak0.6), TCAV at the dedicated 04-15 calibration (1219/1182 um/deg).
+  E331  the 12 streaked runs, windows and L2 references from results/stageE/step_selection.json,
+        targets from results/stageE/<run>/, TCAV fixed to the logbook calibration (14.19 um/um) on the
+        E331 06:40 spectrometer optics; per-run laser separation (logbook) and the injected charge
+        in the base row; 16035 (TCAV off) adds TCAV-off targets on its window.
+
+Single-session runs (--sessions E300) reproduce run_stageD3_fit J_win restart by restart (the
+check that this loop is the D3 loss).
+
+  CUDA_VISIBLE_DEVICES=0 XTCAV_ROWFIT_WORKERS=12 OMP_NUM_THREADS=1 PYTHONPATH=$PWD/src \\
+    ~/miniconda3/envs/slac-rl/bin/python scripts/run_stageE_fit.py --sessions E300 E331 --variant A
+-> results/stageE/fits/<tag>.json (+ render/<tag>.npz)
+"""
+
+import argparse
+import copy
+import dataclasses
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import run_stageD3_fit as D3  # noqa: E402
+from run_stageD2_reach import ALL31, CAL_DEDICATED, VEFF_DEDICATED, get_setup, subset_setup  # noqa: E402
+from run_stageD_fit import orient_targets  # noqa: E402
+from xtcav_gpsr_tuning.fit import (ForwardModel, _nuisance_prior, calibrate_veff,  # noqa: E402
+                                   eval_loss_chunked)
+from xtcav_gpsr_tuning.segment import set_quads_kG  # noqa: E402
+from xtcav_gpsr_tuning.stage_d import _u, conditioning, load_targets, provenance  # noqa: E402
+
+REPO = D3.REPO
+OUT = REPO / "results" / "stageE"
+MC = D3.MC
+CHARGE_KEY, DELAY_KEY = "distgen:total_charge:value", "distgen:t_dist:dists:d2:avg_t:value"
+SESSION_KNOBS_A = (CHARGE_KEY, DELAY_KEY)
+E331_CAL_SCALED = 14.19           # logbook 05-01 07:52 (1035 um/deg)
+E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
+SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
+N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
+
+
+# ----------------------------------------------------------------------------- run registry
+def e300_runs(targets_tag="_streak0.6"):
+    sel = json.loads((D3.OUT / "step_selection.json").read_text())
+    runs = []
+    for r in D3.ORDER:
+        spec = D3.RUNS[r]
+        runs.append({"run": r, "dataset": spec["dataset"], "l2_ref": spec["l2_ref"],
+                     "targets": spec["targets"].replace(".npz", f"{targets_tag}.npz"),
+                     "window": sel[spec["dataset"]]["kept_steps"], "separation_ps": None, "off_only": False})
+    return runs
+
+
+def e331_runs():
+    sel = json.loads((OUT / "step_selection.json").read_text())
+    runs = []
+    for ds, r in sel.items():
+        mc = json.loads(Path(MC.format(ds)).read_text())
+        runs.append({"run": ds[5:], "dataset": ds, "l2_ref": r["l2ref_real_deg"],
+                     "targets": f"results/stageE/{ds[5:]}/targets_rowref_clean_streak0.6.npz",
+                     "window": r["kept_steps"], "separation_ps": mc["laser_separation_ps"], "off_only": False})
+    off = json.loads((OUT / "off_run_window.json").read_text()) if (OUT / "off_run_window.json").exists() else None
+    if off:
+        mc = json.loads(Path(MC.format("E331_16035")).read_text())
+        runs.append({"run": "16035", "dataset": "E331_16035", "l2_ref": off["l2_ref"],
+                     "targets": "results/stageE/16035/targets_rowref_clean_streak0.6.npz",
+                     "window": off["kept_steps"], "separation_ps": mc["laser_separation_ps"], "off_only": True})
+    return runs
+
+
+SESSIONS = {"E300": e300_runs, "E331": e331_runs}
+
+
+# ----------------------------------------------------------------------------- building
+def session_setup(setup, session):
+    """The session's FitSetup: E300 = as built (15673 value_match optics); E331 = a copy whose segment
+    carries the 06:40 spectrometer quads (the FF quads read the same)."""
+    if session == "E300":
+        return setup
+    mc = json.loads(Path(MC.format("E331_16021")).read_text())
+    seg = copy.deepcopy(setup.segment)
+    quads = {k[:-2]: mc["quad_mappings"]["value_match"][k]["kG"] for k in SPECTROMETER}
+    set_quads_kG(seg, quads, float(setup.spec["meta"]["ref_energy_eV"]))
+    return dataclasses.replace(setup, segment=seg, k1_pristine=None)
+
+
+def session_voltage(cfg, setup_s, session):
+    if session == "E300":
+        return cfg["voltage_V"] * VEFF_DEDICATED      # the D3 value: dedicated 04-15 calibration
+    return calibrate_veff(setup_s, E331_CAL_SCALED)
+
+
+def build(session, runs, setup_s, cfg, mode, device):
+    """Concatenated base rows, run index, scan offsets and oriented targets of one session."""
+    bases, ridx, scans, tg, meta = [], [], [], [], []
+    for j, r in enumerate(runs):
+        mc = json.loads(Path(MC.format(r["dataset"])).read_text())
+        cfg_r = {**cfg, "machine_config": MC.format(r["dataset"]),
+                 "l1_anchor_deg": float(mc["L1_anchor_deg"]), "l2_ref_deg": r["l2_ref"]}
+        base = conditioning(setup_s, cfg_r)
+        if session == "E331":
+            keys = setup_s.norm["knob_keys"]
+            base[:, keys.index(CHARGE_KEY)] = _u(setup_s.norm, CHARGE_KEY, E331_CHARGE_PC)
+            base[:, keys.index(DELAY_KEY)] = _u(setup_s.norm, DELAY_KEY, r["separation_ps"])
+        steps = list(range(base.shape[0])) if mode == "full" else r["window"]
+        raw = load_targets({**cfg, "targets_npz": r["targets"]}, device=device)
+        t = {**orient_targets(raw, *D3.HYP), "off_floors": raw["off_floors"]}
+        if r["off_only"]:
+            t["floors"] = torch.full_like(t["floors"], float("nan"))      # no streaked targets
+        bases.append(base[steps])
+        ridx += [j] * len(steps)
+        scans.append(torch.tensor(mc["L2_scan_vals_deg"], dtype=torch.float64)[steps])
+        tg.append({k: (v[:, steps] if v.dim() >= 2 and k in ("images", "splits", "floors") else
+                       v[steps] if k in ("off", "off_floors") else v) for k, v in t.items()})
+        meta += [{"session": session, "run": r["run"], "step": int(s),
+                  "scan_deg": float(mc["L2_scan_vals_deg"][s])} for s in steps]
+    tgt = {"images": torch.cat([t["images"] for t in tg], 1), "splits": torch.cat([t["splits"] for t in tg], 1),
+           "floors": torch.cat([t["floors"] for t in tg], 1), "off": torch.cat([t["off"] for t in tg], 0),
+           "mask": tg[0]["mask"], "off_floors": torch.cat([t["off_floors"] for t in tg], 0)}
+    return torch.cat(bases, 0), torch.tensor(ridx), torch.cat(scans), tgt, meta
+
+
+def weights(tgts):
+    """Noise weights over ALL sessions' targets (load_targets' rule, one median for the batch)."""
+    fl = torch.cat([t["floors"] for t in tgts], 1)
+    fmed = float(torch.nanmedian(fl))
+    of = torch.cat([t["off_floors"] for t in tgts], 0)
+    ofmed = float(torch.nanmedian(of))
+    for t in tgts:
+        t["weights"] = (fmed / t["floors"].clamp_min(fmed)).nan_to_num(0.0)
+        t["off_weights"] = (ofmed / t["off_floors"].clamp_min(ofmed)).nan_to_num(0.0)
+
+
+def make_models(sessions, variant, mode, device, seed=0):
+    cfg, setup, _ = get_setup(D3.MODEL, device)
+    cfg = {**cfg, "n_particles": N_PARTICLES}
+    cfg_d2 = yaml.safe_load(D3.CFG_D2.read_text())
+    models, tgts, metas, runs_of = [], [], [], []
+    for sname in sessions:
+        runs = SESSIONS[sname]()
+        s_setup = session_setup(setup, sname)
+        base, ridx, scan, tgt, meta = build(sname, runs, s_setup, cfg, mode, device)
+        s = subset_setup(s_setup, ALL31, cfg_d2)
+        m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
+                         scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
+                         l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
+                         row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=True).to(device)
+        models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
+    weights(tgts)
+    tie(models, variant)
+    return cfg, cfg_d2, models, tgts, metas, runs_of
+
+
+def tie(models, variant):
+    """Share parameter tensors across the session models (see module docstring)."""
+    m0 = models[0]
+    names = m0.s.fit_knobs
+    for m in models[1:]:
+        m.blur_u = m0.blur_u
+        if variant == "A":
+            m.delta_raw, m.dtr = m0.delta_raw, m0.dtr
+    if len(models) > 1 and variant == "A":
+        mask = [n in SESSION_KNOBS_A for n in names]
+        for m in models:
+            m.attach_session_knobs(mask)
+
+
+def unique_params(models):
+    seen, out = set(), []
+    for m in models:
+        for p in m.parameters():
+            if p.requires_grad and id(p) not in seen:
+                seen.add(id(p)), out.append(p)
+    return out
+
+
+def jitter(models, rng, variant):
+    """Restart jitter, in the D3 order for a single session (delta_raw, dtr, L1 shifts)."""
+    with torch.no_grad():
+        m0 = models[0]
+        m0.delta_raw.copy_(torch.tensor(rng.normal(0.0, 0.3, size=m0.delta_raw.shape)))
+        m0.dtr.copy_(torch.tensor(rng.normal(0.0, 0.005, size=(3,))))
+        for k, m in enumerate(models):
+            if k and variant == "B":
+                m.delta_raw.copy_(torch.tensor(rng.normal(0.0, 0.3, size=m.delta_raw.shape)))
+                m.dtr.copy_(torch.tensor(rng.normal(0.0, 0.005, size=(3,))))
+            m.l1_shift_deg.copy_(torch.tensor(rng.normal(0.0, 0.5, size=m.l1_shift_deg.shape)))
+            if getattr(m, "sess_mask", None) is not None:
+                m.delta_sess_raw.copy_(torch.where(m.sess_mask, m0.delta_raw, torch.zeros_like(m0.delta_raw)))
+
+
+# ----------------------------------------------------------------------------- loss
+def knob_prior(models, variant):
+    """Knob ridge: every distinct knob value counted once."""
+    m0 = models[0]
+    if getattr(m0, "sess_mask", None) is None:       # one session, or variant B: each model's own knobs
+        return sum(((m.delta_norm / m.s.sigma_norm) ** 2).sum() for m in models) if variant == "B" or len(models) == 1 \
+            else ((m0.delta_norm / m0.s.sigma_norm) ** 2).sum()
+    shared = (m0.bounded(m0.delta_raw) / m0.s.sigma_norm) ** 2
+    l = shared[~m0.sess_mask].sum()
+    for m in models:
+        l = l + ((m.bounded(m.delta_sess_raw) / m.s.sigma_norm) ** 2)[m.sess_mask].sum()
+    return l
+
+
+def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
+    lam, lam_cal = float(cfg_d2["lambda_reach"]), float(cfg_d2["lambda_cal"])
+    w_q, w_off = float(cfg.get("w_charge_split", 0.1)), float(cfg.get("w_off", 0.1))
+    params = unique_params(models)
+    opt = torch.optim.Adam(params, lr=lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=iters, eta_min=lr * 0.05)
+    rng = np.random.default_rng(seed)
+    hist = []
+    for i in range(iters):
+        opt.zero_grad()
+        sels = []
+        sub = SUBSET and i < iters * (1.0 - SUBSET_TAIL)
+        for m in models:
+            B = m.base.shape[0]
+            sels.append(np.sort(rng.permutation(B)[:max(1, int(round(SUBSET * B)))]) if sub else np.arange(B))
+        ntot = sum(len(s) for s in sels)
+        tot = 0.0
+        for m, t, sel in zip(models, tgts, sels):
+            for lo in range(0, len(sel), CHUNK):
+                rows = sel[lo:lo + CHUNK].tolist()
+                imgs, splits, off = m.forward_full(rows=rows)
+                per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1)) * t["weights"][:, rows]
+                l = per_img.sum() / (2 * ntot)
+                d_split = (splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)
+                l = l + w_q * d_split.sum() / (2 * ntot)
+                d_off = (off - t["off"][rows]).abs().sum(dim=(-2, -1)) * t["off_weights"][rows]
+                l = l + w_off * d_off.sum() / ntot
+                l.backward()
+                tot += float(l.detach())
+        l_nuis = sum(_nuisance_prior(m, D3.L2_SIGMA_DEG, None, None, None, None, D3.L1_SIGMA_DEG) for m in models)
+        l_cal = sum(_nuisance_prior(m, 0.0, cfg.get("nu_y_prior_sigma"), None, None,
+                                    cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
+                                    D3.L1_SIGMA_DEG, latent=False) for k, m in enumerate(models))
+        pen = lam * (knob_prior(models, variant) + l_nuis) + lam_cal * l_cal + lam_cal * models[0].blur_chi2()
+        pen.backward()
+        tot += float(pen.detach())
+        opt.step()
+        sched.step()
+        hist.append(tot)
+    return hist
+
+
+def evaluate(models, tgts, cfg):
+    out = []
+    for m, t in zip(models, tgts):
+        out.append(eval_loss_chunked(m, t["images"], t["splits"], mask=t["mask"], step_weights=t["weights"],
+                                     targets_off=t["off"], off_step_weights=t["off_weights"],
+                                     w_off=float(cfg.get("w_off", 0.1)), chunk=2 * CHUNK))
+    return out
+
+
+STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1", "blur_u")
+
+
+def state(models):
+    return [{k: v.detach().cpu().tolist() for k, v in m.state_dict().items() if k in STATE_KEYS} for m in models]
+
+
+def load_state(models, st):
+    for m, s in zip(models, st):
+        bad = m.load_state_dict({k: torch.tensor(v, dtype=torch.float64) for k, v in s.items()}, strict=False)
+        assert not bad.unexpected_keys, bad.unexpected_keys
+
+
+def summary(models, runs_of, metas):
+    out = {}
+    for m, runs, meta in zip(models, runs_of, metas):
+        g = (1.0 + m.l2_gain_m1.detach()).cpu().tolist()
+        for j, r in enumerate(runs):
+            mc = json.loads(Path(MC.format(r["dataset"])).read_text())
+            out[f"{meta[0]['session']}/{r['run']}"] = {
+                "l1_deg": float(mc["L1_anchor_deg"]) + float(m.l1_shift_deg[j]),
+                "l2_ref_deg": r["l2_ref"] + float(m.l2_shift_deg[j]), "l2_gain": g[j],
+                "nu_y": float(torch.exp(m.log_nu_y)), "v_eff_V": float(m.v_nominal)}
+    pulls = {}
+    for m, meta in zip(models, metas):
+        p = (m.delta_norm / m.s.sigma_norm).detach().cpu().numpy()
+        pulls[meta[0]["session"]] = dict(zip(m.s.fit_knobs, map(float, p)))
+    return {"per_run": out, "pulls": pulls, "blur_px": models[0].blur_sigma_px().detach().cpu().tolist()}
+
+
+@torch.no_grad()
+def score_full(st, sessions, variant, device):
+    _, _, models, tgts, metas, _ = make_models(sessions, variant, "full", device)
+    load_state(models, st)
+    rows = []
+    for m, t, meta in zip(models, tgts, metas):
+        ev = eval_loss_chunked(m, t["images"], t["splits"], mask=t["mask"], step_weights=t["weights"],
+                               targets_off=t["off"], off_step_weights=t["off_weights"], w_off=0.1, chunk=2 * CHUNK)
+        tv = ev["per_image_tv"].mean(0).cpu().numpy()
+        rows += [{**q, "tv": float(v)} for q, v in zip(meta, tv)]
+    return rows
+
+
+def main():
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
+    ap.add_argument("--variant", choices=["A", "B"], default="A")
+    ap.add_argument("--restarts", type=int, default=3)
+    ap.add_argument("--seed0", type=int, default=0)
+    ap.add_argument("--iters", type=int, default=D3.ITERS)
+    ap.add_argument("--n-particles", type=int, default=N_PARTICLES)
+    ap.add_argument("--chunk", type=int, default=CHUNK)
+    ap.add_argument("--subset-frac", type=float, default=None)
+    ap.add_argument("--subset-tail", type=float, default=SUBSET_TAIL, help="last fraction of iterations on all steps")
+    ap.add_argument("--targets-tag", default="_streak0.6", help="E300 targets suffix ('' = the D3 targets)")
+    ap.add_argument("--tag", default=None)
+    args = ap.parse_args()
+    N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
+    SESSIONS["E300"] = lambda: e300_runs(args.targets_tag)
+    device = "cuda"
+    tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
+    path = OUT / "fits" / f"{tag}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "n_particles": N_PARTICLES,
+           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "fits": [],
+           "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
+    best = None
+    for s in range(args.seed0, args.seed0 + args.restarts):
+        cfg, cfg_d2, models, tgts, metas, runs_of = make_models(args.sessions, args.variant, "win", device, seed=s)
+        if s:
+            jitter(models, np.random.default_rng(1000 + s), args.variant)
+        t0 = time.time()
+        hist = fit_multi(models, tgts, cfg, cfg_d2, args.iters, args.variant, seed=s)
+        ev = evaluate(models, tgts, cfg)
+        n_img = [2 * m.base.shape[0] for m in models]
+        img = sum(e["img"] * n for e, n in zip(ev, n_img)) / sum(n_img)
+        res = {"seed": s, "final_img_loss": img, "loss_last": hist[-1], "fit_seconds": time.time() - t0,
+               "per_session_img": {mt[0]["session"]: e["img"] for e, mt in zip(ev, metas)},
+               "per_image_tv": [e["per_image_tv"].cpu().tolist() for e in ev], "meta": metas,
+               "state": state(models), **summary(models, runs_of, metas)}
+        out["fits"].append(res)
+        print(f"{tag} restart {s}: img {img:.4f} ({', '.join(f'{k} {v:.4f}' for k, v in res['per_session_img'].items())}) "
+              f"({res['fit_seconds'] / 60:.1f} min)", flush=True)
+        if best is None or img < best["final_img_loss"]:
+            best = res
+        path.write_text(json.dumps(out, indent=1))
+    out["score_full"] = {"seed": best["seed"], "rows": score_full(best["state"], args.sessions, args.variant, device)}
+    path.write_text(json.dumps(out, indent=1))
+
+
+if __name__ == "__main__":
+    main()
