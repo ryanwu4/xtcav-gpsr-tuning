@@ -20,6 +20,7 @@ Conventions (critic-reviewed):
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -271,6 +272,34 @@ def gaussian_blur_fft(img: torch.Tensor, var_rows, var_cols, pad: int = 40) -> t
     return out[..., pad:pad + ny, pad:pad + nx]
 
 
+def _row_job(im: np.ndarray):
+    """The CPU part of off_row_shifts for one image: row fits and deployed shifts (None if no
+    row fits). Module-level so the optional worker pool can pickle it."""
+    from .targets_real import _import_deployed
+
+    xtcav, _ = _import_deployed()
+    import analysis as an
+
+    d, popts = _row_fits(im, an)
+    if not np.isfinite(d).any():
+        return d, popts, None
+    return d, popts, xtcav.compute_distortion_shifts(im, d)["shifts_px"]
+
+
+_ROW_POOL = None
+
+
+def _row_pool():
+    """Process pool for the row fits if XTCAV_ROWFIT_WORKERS > 0 (same values, in parallel)."""
+    global _ROW_POOL
+    n = int(os.environ.get("XTCAV_ROWFIT_WORKERS", "0"))
+    if n > 0 and _ROW_POOL is None:
+        import concurrent.futures
+        import multiprocessing
+        _ROW_POOL = concurrent.futures.ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn"))
+    return _ROW_POOL if n > 0 else None
+
+
 def off_row_shifts(off_imgs: torch.Tensor) -> torch.Tensor:
     """(B, ny, nx) TCAV-off images -> (B, ny) per-row shifts [px] from the SAME
     deployed routines the real targets use (``xtcav.fit_row_distortion`` +
@@ -285,34 +314,35 @@ def off_row_shifts(off_imgs: torch.Tensor) -> torch.Tensor:
     off-image drive-witness offset the correction erases moves with the movers —
     and gave e.g. the wrong sign for S2EL_xOffset vs central finite differences
     (port review 2026-10-29)."""
-    from .targets_real import _import_deployed
-
-    xtcav, _ = _import_deployed()
-    import analysis as an
-
     arr = off_imgs.detach().cpu().numpy()
     out = np.zeros(arr.shape[:-1])
     terms = []
-    for b, im in enumerate(arr):
-        d, popts = _row_fits(im, an)
-        if not np.isfinite(d).any():
+    pool = _row_pool()
+    for b, (d, popts, sh) in enumerate(pool.map(_row_job, list(arr)) if pool else map(_row_job, arr)):
+        if sh is None:
             continue
-        sh = xtcav.compute_distortion_shifts(im, d)["shifts_px"]
         out[b] = np.where(np.isfinite(sh), sh, 0.0)
         terms.append((b, d, popts))
     val = torch.as_tensor(out, dtype=off_imgs.dtype, device=off_imgs.device)
     if not off_imgs.requires_grad or not terms:
         return val
-    st = torch.zeros_like(val)
+    # one batched implicit-gradient solve over every fitted row of every image
+    bi = torch.tensor([b for b, _, popts in terms for _ in popts], device=off_imgs.device)
+    ri = torch.tensor([r for _, _, popts in terms for r in popts], device=off_imgs.device)
+    lines = off_imgs[bi, ri]                                              # (sum R, nx)
+    allp = {(b, r): p for b, _, popts in terms for r, p in popts.items()}
+    w = _fit_sensitivity(allp, lines.detach()).to(off_imgs.dtype)         # (sum R, nx)
+    x0_lin = (w * lines).sum(-1)                                          # value-free, grad = w
+    dx = x0_lin - x0_lin.detach()
+    st, k = [], 0
+    rows_of = {}
     for b, d, popts in terms:
         rows = list(popts)
-        lines = off_imgs[b, rows]
-        w = _fit_sensitivity(popts, lines.detach()).to(off_imgs.dtype)   # (R, nx)
-        x0_lin = (w * lines).sum(-1)                                      # value-free, grad = w
         A = torch.as_tensor(_interp_matrix(np.isfinite(d))[:, rows], dtype=off_imgs.dtype,
                             device=off_imgs.device)                      # (H, R)
-        st = st.index_add(0, torch.tensor([b], device=off_imgs.device),
-                          (-(A @ (x0_lin - x0_lin.detach()))).unsqueeze(0))
+        rows_of[b] = -(A @ dx[k:k + len(rows)])
+        k += len(rows)
+    st = torch.stack([rows_of[b] if b in rows_of else torch.zeros_like(val[b]) for b in range(val.shape[0])])
     return val + st
 
 
