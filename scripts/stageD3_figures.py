@@ -8,7 +8,7 @@ Reads results/stageD3/{step_selection.json, fits/*.json, render/*.npz} (CPU only
                           the windows only
   transfer.png            each run's window error: fitted alone, fitted jointly, and predicted
                           from the other two runs (only its own L1/L2 refit)
-  gallery.png             real vs no fit vs joint window fit, + streak: each run's last window step
+  gallery.png             real vs no fit vs joint window fit, TCAV -90 deg streak: each run's last window step
                           and its full-compression step (held out)
   progression.png         what each part of the joint window fit buys (stageD3_ablation.py): the
                           measured image on top, then the unfitted model with the fitted groups
@@ -166,7 +166,8 @@ TARGETS = {"15668": "results/stageD3/15668/targets_rowref_clean.npz",
 
 
 def real_plus(run):
-    """Real + streak targets in the fit's frame (rows flipped, signs swapped: flip1_swap1)."""
+    """Real targets of the fit's + sign, in the fit's frame (rows flipped, signs swapped: flip1_swap1),
+    i.e. the camera's TCAV -90 deg shots."""
     im = np.load(REPO / TARGETS[run])["images"]          # (step, sign[plus, neg], ny, nx)
     return np.flip(im, -2)[:, ::-1][:, 0]                 # model sign +1 = camera 'neg', flipped
 
@@ -229,7 +230,7 @@ def figure_progression(sel):
     floors = np.asarray(ab["floors"])
     win = {r: [i for i, q in enumerate(meta) if q["run"] == r and q["step"] in sel[DS[r]]["kept_steps"]]
            for r in ORDER}
-    # one typical fitted step per run: final-fit + streak error closest to the run's window median
+    # one typical fitted step per run: final-fit -90 deg streak error closest to the run's window median
     final = tv[STAGES[-1]][0]
     show = {r: min(win[r], key=lambda i: abs(final[i] - np.median(final[win[r]]))) for r in ORDER}
 
@@ -264,8 +265,8 @@ def figure_progression(sel):
              fontweight="bold", color=INK, va="center")
     fig.text(fx(0.30), fy(H - 0.56), "One model fitted to all three scans at once. Each row starts from the unfitted "
              "model and switches the marked parameter groups to their fitted values, with nothing refitted:\n"
-             "all 8 combinations, ordered by mean error. Images: one typical fitted step per run, TCAV + streak "
-             "direction, time horizontal and energy vertical,\ncolour scale set by the measured image. "
+             "all 8 combinations, ordered by mean error. Images: one typical fitted step per run, TCAV −90° "
+             "streak, time horizontal and energy vertical,\ncolour scale set by the measured image. "
              "TV in each panel = image error at that step (0 = identical, 2 = no overlap).",
              fontsize=8.6, color=MUTED, va="top", linespacing=1.45)
 
@@ -418,7 +419,7 @@ def figure_settle():
                 for sp in ax.spines.values():
                     sp.set_visible(False)
                 if row == 0:
-                    ax.set_title(f"step {em[j]['step']}, {em[j]['sign']} streak\n{em[j]['t_since']:.1f} s after slew",
+                    ax.set_title(f"step {em[j]['step']}, {em[j]['sign']}90° streak\n{em[j]['t_since']:.1f} s after slew",
                                  fontsize=7.5, color=MUTED)
                 if j == 0:
                     ax.set_ylabel("kept, unstreaked" if row == 0 else "typical, same step", fontsize=8)
