@@ -10,6 +10,10 @@ Reads results/stageD3/{step_selection.json, fits/*.json, render/*.npz} (CPU only
                           from the other two runs (only its own L1/L2 refit)
   gallery.png             real vs no fit vs joint window fit, + streak: each run's last window step
                           and its full-compression step (held out)
+  progression.png         what each part of the joint window fit buys (stageD3_ablation.py): the
+                          measured image on top, then the unfitted model with the fitted groups
+                          (resolution, phases + scan gain, machine knobs) switched on in turn,
+                          ending at the joint fit; right, each run's window error per row
   blen.png                bunch-length monitors along each scan: real BLEN after BC14 and in the FF
                           (raw counts) vs the FACET2-S2E coherent-power proxy at the neighbouring
                           markers (stageD3_blen_proxy.py), each normalized to its scan maximum
@@ -25,6 +29,7 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.patches  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -201,6 +206,152 @@ def figure_gallery(sel, arms=(("N_full", "no fit"), ("J_win", "joint fit"))):
     plt.close(fig)
 
 
+STAGES = ("none", "blur", "phase", "blur+phase", "knobs", "blur+knobs", "phase+knobs",
+          "blur+phase+knobs")
+GROUP_HEAD = (("knobs", "Machine\nknobs\n(31)"), ("phase", "L1, L2 phases\n+ scan gain\n(7)"),
+              ("blur", "Image\nblur\n(2)"))
+INK, MUTED, FAINT, BAND = "#22262E", "#6B7280", "#C9CDD4", "#F1F2F5"
+
+
+def figure_progression(sel):
+    """Measured image on top; below, the unfitted model with the joint fit's parameter groups
+    switched on (no refitting), ordered from none to all; right, each run's window error."""
+    pj, pn = OUT / "ablation.json", OUT / "render" / "ablation.npz"
+    if not (pj.exists() and pn.exists()):
+        return
+    ab = json.loads(pj.read_text())
+    rn = np.load(pn)
+    meta, keep = ab["meta"], list(rn["keep"])
+    tv = {k: np.asarray(v["per_image_tv"]) for k, v in ab["combos"].items()}
+    floors = np.asarray(ab["floors"])
+    win = {r: [i for i, q in enumerate(meta) if q["run"] == r and q["step"] in sel[DS[r]]["kept_steps"]]
+           for r in ORDER}
+    # one typical fitted step per run: final-fit + streak error closest to the run's window median
+    final = tv[STAGES[-1]][0]
+    show = {r: min(win[r], key=lambda i: abs(final[i] - np.median(final[win[r]]))) for r in ORDER}
+
+    W, img_w = 11.5, 1.62
+    img_h = img_w * 160 / 300
+    gap_x, gap_y = 0.07, 0.07
+    x_mat, w_mat = 0.30, 3.05
+    u0, u1 = -1.45, 3.0                                        # matrix x units: labels < 0, dots at 0.5/1.5/2.5
+    ux = lambda u: x_mat + (u - u0) / (u1 - u0) * w_mat
+    x_img = x_mat + w_mat + 0.18
+    x_dot = x_img + 3 * img_w + 2 * gap_x + 0.42
+    w_dot = W - x_dot - 0.30
+    top_title, head, obj_gap, knob_gap, bottom = 1.22, 0.62, 0.34, 0.16, 0.62
+    H = top_title + head + img_h + obj_gap + 8 * img_h + 7 * gap_y + knob_gap + bottom
+    y_obj = H - top_title - head - img_h                       # bottom edge of the objective row
+    y_rows = []
+    y = y_obj - obj_gap
+    for k in range(8):
+        y -= img_h
+        y_rows.append(y)
+        y -= gap_y + (knob_gap if k == 3 else 0.0)
+    fig = plt.figure(figsize=(W, H), facecolor="white")
+    fx = lambda x: x / W
+    fy = lambda y: y / H
+
+    for yb in (y_obj, y_rows[-1]):                             # tinted bands: objective and final fit
+        fig.patches.append(matplotlib.patches.FancyBboxPatch(
+            (fx(0.12), fy(yb - 0.05)), fx(W - 0.24), fy(img_h + 0.10), boxstyle="round,pad=0,rounding_size=0.006",
+            transform=fig.transFigure, facecolor=BAND, edgecolor="none", zorder=-1))
+
+    fig.text(fx(0.30), fy(H - 0.30), "What each part of the joint fit contributes", fontsize=13.5,
+             fontweight="bold", color=INK, va="center")
+    fig.text(fx(0.30), fy(H - 0.56), "One model fitted to all three scans at once. Each row starts from the unfitted "
+             "model and switches the marked parameter groups to their fitted values, with nothing refitted:\n"
+             "all 8 combinations, ordered by mean error. Images: one typical fitted step per run, TCAV + streak "
+             "direction, time horizontal and energy vertical,\ncolour scale set by the measured image. "
+             "TV in each panel = image error at that step (0 = identical, 2 = no overlap).",
+             fontsize=8.6, color=MUTED, va="top", linespacing=1.45)
+
+    # parameter-group matrix
+    am = fig.add_axes([fx(x_mat), fy(y_rows[-1]), fx(w_mat), fy(y_obj + img_h - y_rows[-1])])
+    am.set_xlim(u0, u1); am.set_ylim(y_rows[-1], y_obj + img_h); am.axis("off"); am.set_facecolor("none")
+    for c, (g, lab) in enumerate(GROUP_HEAD):
+        fig.text(fx(ux(c + 0.5)), fy(y_obj + img_h + 0.10), lab, ha="center",
+                 va="bottom", fontsize=7.6, color=INK, linespacing=1.15)
+    am.text(-0.2, y_obj + img_h / 2, "Measured", ha="right", va="center", fontsize=9.5,
+            fontweight="bold", color=INK)
+    am.text(1.5, y_obj + img_h / 2, "the fit target:\nshot-averaged\nscreen image", ha="center", va="center",
+            fontsize=7.8, color=MUTED, linespacing=1.2)
+    for k, name in enumerate(STAGES):
+        yc = y_rows[k] + img_h / 2
+        on = set(ab["combos"][name]["on"])
+        am.plot([0.5, 2.5], [yc, yc], color=FAINT, lw=1.0, zorder=1)
+        for c, (g, _) in enumerate(GROUP_HEAD):
+            am.scatter([c + 0.5], [yc], s=58, zorder=2, linewidths=1.2,
+                       facecolor=INK if g in on else "white", edgecolor=INK if g in on else FAINT)
+    am.text(-0.2, y_rows[0] + img_h / 2, "No fit", ha="right", va="center", fontsize=9, color=MUTED)
+    am.text(-0.2, y_rows[-1] + img_h / 2, "Final fit", ha="right", va="center", fontsize=9.5,
+            fontweight="bold", color=INK)
+
+    # image grid
+    for j, r in enumerate(ORDER):
+        i = show[r]
+        st = meta[i]["step"]
+        real = real_plus(r)[st]
+        vmax = float(np.percentile(real, 99.7))
+        x = x_img + j * (img_w + gap_x)
+        fig.text(fx(x + img_w / 2), fy(y_obj + img_h + 0.36), r, ha="center", va="bottom", fontsize=10,
+                 fontweight="bold", color=RUN_COLORS[DS[r]])
+        fig.text(fx(x + img_w / 2), fy(y_obj + img_h + 0.10),
+                 f"BC11 {('most compressed', 'middle', 'least compressed')[j]}\nscan {0.25 * st:+.2f}°, "
+                 f"fitted step", ha="center", va="bottom", fontsize=7.6, color=MUTED, linespacing=1.15)
+        rows = [(y_obj, real, None, f"noise at this step {floors[0, i]:.2f}")]
+        kk = keep.index(i)
+        rows += [(y_rows[k], rn[name][0, kk].astype(np.float32), tv[name][0, i], None)
+                 for k, name in enumerate(STAGES)]
+        for yb, im, err, note in rows:
+            ax = fig.add_axes([fx(x), fy(yb), fx(img_w), fy(img_h)])
+            ax.imshow(im, origin="lower", aspect="auto", cmap="viridis", vmin=0, vmax=vmax,
+                      interpolation="antialiased")
+            ax.set_xticks([]); ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_visible(False)
+            txt = f"TV {err:.2f}" if err is not None else note
+            ax.text(0.965, 0.07, txt, color="white", fontsize=7.4, ha="right", va="bottom",
+                    transform=ax.transAxes, fontweight="bold" if err is not None else "normal")
+
+    # window error per row
+    ad = fig.add_axes([fx(x_dot), fy(y_rows[-1]), fx(w_dot), fy(y_rows[0] + img_h - y_rows[-1])])
+    ad.set_ylim(y_rows[-1], y_rows[0] + img_h); ad.set_xlim(0.0, 1.42); ad.set_facecolor("none")
+    for sp in ("top", "right", "left"):
+        ad.spines[sp].set_visible(False)
+    ad.spines["bottom"].set_color(FAINT)
+    ad.set_yticks([]); ad.tick_params(axis="x", colors=MUTED, labelsize=8, length=3, color=FAINT)
+    ad.set_xticks([0, 0.5, 1.0])
+    for xv in (0.5, 1.0):
+        ad.axvline(xv, color="#E6E8EC", lw=0.8, zorder=0)
+    fl = [np.nanmean(floors[:, win[r]]) for r in ORDER]
+    ad.axvspan(0, max(fl), color="#E3E6EA", lw=0, zorder=0)
+    ad.text(max(fl) / 2, y_rows[0] + img_h * 0.97, "noise\nfloor", ha="center", va="top", fontsize=7,
+            color=MUTED, linespacing=1.05)
+    yc = [y_rows[k] + img_h / 2 for k in range(8)]
+    for j, r in enumerate(ORDER):                              # small vertical offsets keep ties visible
+        e = [tv[name][:, win[r]].mean() for name in STAGES]
+        ad.scatter(e, [y + 0.11 * (1 - j) for y in yc], s=46, color=RUN_COLORS[DS[r]], edgecolor="white",
+                   linewidths=1.4, zorder=3)
+    e_last = {r: tv[STAGES[-1]][:, win[r]].mean() for r in ORDER}
+    ad.text(min(e_last.values()) - 0.06, yc[-1], f"{min(e_last.values()):.2f}–{max(e_last.values()):.2f}",
+            ha="right", va="center", fontsize=8, fontweight="bold", color=INK)
+    e_first = {r: tv[STAGES[0]][:, win[r]].mean() for r in ORDER}
+    ad.text(min(e_first.values()) - 0.06, yc[0], f"{min(e_first.values()):.2f}–{max(e_first.values()):.2f}",
+            ha="right", va="center", fontsize=8, color=MUTED)
+    ad.set_xlabel("image error (TV)\n0 = identical, 2 = no overlap", fontsize=8, color=MUTED, labelpad=4)
+    fig.text(fx(x_dot), fy(y_obj + img_h + 0.36), "Error over all fitted steps", ha="left", va="bottom",
+             fontsize=10, fontweight="bold", color=INK)
+    fig.text(fx(x_dot), fy(y_obj + img_h + 0.10), "mean over each run's window,\nboth streak directions",
+             ha="left", va="bottom", fontsize=7.6, color=MUTED, linespacing=1.15)
+    for j, r in enumerate(ORDER):
+        yl = y_obj + img_h * (0.78 - 0.28 * j)
+        fig.text(fx(x_dot + 0.05), fy(yl), "●", color=RUN_COLORS[DS[r]], fontsize=10, va="center")
+        fig.text(fx(x_dot + 0.25), fy(yl), r, color=INK, fontsize=8.5, va="center")
+    fig.savefig(FIG / "progression.png", dpi=200, facecolor="white")
+    plt.close(fig)
+
+
 XTCAV = Path("/home/rwu4/photoinjector-rl/XTCAV_analysis")
 BLEN_PV = {"BC11": ("BSA_List_S11", "BLEN_LI11_359_BRAW"), "BC14": ("BSA_List_S14", "BLEN_LI14_888_BRAW"),
            "FF": ("BSA_List_S20", "BLEN_LI20_3014_BRAW")}
@@ -283,6 +434,7 @@ def main():
     figure_error(sel)
     figure_transfer(sel, summary)
     figure_gallery(sel)
+    figure_progression(sel)
     figure_blen(sel, summary)
     arms = (("J_win", "J_full", "J_win_drift", "J_win_g") + tuple(f"LORO{r}" for r in ORDER)
             + tuple(f"LOROg{r}" for r in ORDER)
