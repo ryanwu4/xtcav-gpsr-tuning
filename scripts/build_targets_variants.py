@@ -13,7 +13,7 @@ row-distortion correction applied to the real frames (E300_15673 by default;
 Everything else is build_targets verbatim. CPU, slac-rl:
 
   PYTHONPATH=$PWD/src MPLBACKEND=Agg python scripts/build_targets_variants.py --variant clean \
-    [--dataset E300_15671] [--settle-s 1.0] [--min-streak-frac 0.6]
+    [--dataset E300_15671] [--settle-s 1.0] [--min-streak-frac 0.6 (default; 0 = earlier targets)]
 
 -> results/stageD2/15673/targets_rowref_<variant>.npz for E300_15673,
    results/stageD3/<number>/targets_rowref_<variant>.npz for the others
@@ -59,8 +59,9 @@ def main():
     ap.add_argument("--dataset", default="E300_15673")
     ap.add_argument("--settle-s", type=float, default=0.0,
                     help="also drop on-shots less than this many seconds after the TCAV phase slew")
-    ap.add_argument("--min-streak-frac", type=float, default=0.0,
-                    help="also drop on-shots streaked less than this fraction of their target's median")
+    ap.add_argument("--min-streak-frac", type=float, default=0.6,
+                    help="drop on-shots streaked less than this fraction of their target's median "
+                         "(default 0.6 from 2026-11-02; 0 reproduces the earlier targets)")
     args = ap.parse_args()
     orig = tr.load_dataset
 
