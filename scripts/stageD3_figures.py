@@ -369,7 +369,7 @@ def figure_settle():
     gs = fig.add_gridspec(2, 5, width_ratios=[1.25, 1.25, 0.55, 0.55, 0.55], wspace=0.36, hspace=0.12,
                           left=0.055, right=0.985, top=0.78, bottom=0.13)
     ax1, ax2 = fig.add_subplot(gs[:, 0]), fig.add_subplot(gs[:, 1])
-    edges = np.array([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8])
+    edges = np.array([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10])
     for r, ds in runs:
         a = d[ds]
         since, kept, sg, dcx, dph, rel = (a[:, C[k]] for k in ("t_since", "kept", "sign", "dcx", "dphase", "rel_rms"))
@@ -392,14 +392,14 @@ def figure_settle():
         ax2.scatter(since[u], rel[u], s=34, facecolor="white", edgecolor=RUN_COLORS[ds], lw=1.4, zorder=3)
     ax1.plot([], [], ":", color=MUTED, label="phase readback, same shots (dotted)")
     ax1.axhline(0, color=FAINT, lw=0.8)
-    ax1.set_xlim(0, 8); ax1.set_xlabel("time since the phase readback finished slewing [s]", fontsize=8.5)
+    ax1.set_xlim(0, 10); ax1.set_xlabel("time since the phase readback finished slewing [s]", fontsize=8.5)
     ax1.set_ylabel("TCAV phase behind its settled value [deg]", fontsize=8.5)
     ax1.set_title("The beam's TCAV phase lags the readback\nfor ~2–3 s after a flip", fontsize=10, loc="left",
                   color=INK)
     ax1.legend(fontsize=7, frameon=False, loc="upper right")
     ax2.axhline(0.6, color=MUTED, lw=0.8, ls="--")
-    ax2.text(7.9, 0.63, "unstreaked below 0.6×", ha="right", va="bottom", fontsize=7.5, color=MUTED)
-    ax2.set_xlim(0, 8); ax2.set_ylim(0, 1.8)
+    ax2.text(9.9, 0.63, "unstreaked below 0.6×", ha="right", va="bottom", fontsize=7.5, color=MUTED)
+    ax2.set_xlim(0, 10); ax2.set_ylim(0, 1.8)
     ax2.set_xlabel("time since the phase readback finished slewing [s]", fontsize=8.5)
     ax2.set_ylabel("streak width / its target's median", fontsize=8.5)
     ax2.set_title("Unstreaked shots (circles) pass the\nreadback cuts, mostly < 0.7 s after a flip", fontsize=10,
@@ -419,10 +419,11 @@ def figure_settle():
                 for sp in ax.spines.values():
                     sp.set_visible(False)
                 if row == 0:
-                    ax.set_title(f"step {em[j]['step']}, {em[j]['sign']}90° streak\n{em[j]['t_since']:.1f} s after slew",
+                    ax.set_title(f"scan {0.25 * (em[j]['step'] - 1):+.2f}°, {em[j]['sign']}90° streak\n"
+                                 f"{em[j]['t_since']:.1f} s after the flip",
                                  fontsize=7.5, color=MUTED)
                 if j == 0:
-                    ax.set_ylabel("kept, unstreaked" if row == 0 else "typical, same step", fontsize=8)
+                    ax.set_ylabel("kept, unstreaked" if row == 0 else "typical, same scan step", fontsize=8)
         fig.text(0.60, 0.955, "15673 examples: phase readback 90.0°, full amplitude in all six", fontsize=10,
                  color=INK)
     fig.savefig(FIG / "settle.png", dpi=170, facecolor="white")
