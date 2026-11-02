@@ -8,8 +8,8 @@ Reads results/stageD3/{step_selection.json, fits/*.json, render/*.npz} (CPU only
                           the windows only
   transfer.png            each run's window error: fitted alone, fitted jointly, and predicted
                           from the other two runs (only its own L1/L2 refit)
-  gallery.png             real vs joint fit, + streak: each run's last window step and its full-
-                          compression step (held out)
+  gallery.png             real vs no fit vs joint window fit, + streak: each run's last window step
+                          and its full-compression step (held out)
   blen.png                bunch-length monitors along each scan: real BLEN after BC14 and in the FF
                           (raw counts) vs the FACET2-S2E coherent-power proxy at the neighbouring
                           markers (stageD3_blen_proxy.py), each normalized to its scan maximum
@@ -163,32 +163,37 @@ def real_plus(run):
     return np.flip(im, -2)[:, ::-1][:, 0]                 # model sign +1 = camera 'neg', flipped
 
 
-def figure_gallery(sel, arm="J_win"):
-    p = OUT / "render" / f"{arm}.npz"
-    if not p.exists():
-        return
-    d = np.load(p)
-    imgs, meta = d["imgs"], json.loads(str(d["meta"]))
+def figure_gallery(sel, arms=(("N_full", "no fit"), ("J_win", "joint fit"))):
+    renders = []
+    for arm, lab in arms:
+        p = OUT / "render" / f"{arm}.npz"
+        if not p.exists():
+            return
+        d = np.load(p)
+        renders.append((d["imgs"], json.loads(str(d["meta"])), lab))
     cols = []
     for r in ORDER:
         s = sel[DS[r]]
         cols.append((r, s["kept_steps"][-1], "last fitted step"))
         cols.append((r, s["i_min"], "full compression (not fitted)"))
-    fig, axes = plt.subplots(2, len(cols), figsize=(2.15 * len(cols), 3.9))
+    nrow = 1 + len(renders)
+    fig, axes = plt.subplots(nrow, len(cols), figsize=(2.15 * len(cols), 1.0 + 1.45 * nrow))
     for j, (r, st, what) in enumerate(cols):
-        i = next(k for k, q in enumerate(meta) if q["run"] == r and q["step"] == st)
         real = real_plus(r)[st]
-        model = imgs[0, i]
-        tv = float(np.abs(model - real).sum())
-        for row, (im, lab) in enumerate(((real, "real"), (model, "joint fit"))):
+        rows = [(real, "real", None)]
+        for imgs, meta, lab in renders:
+            i = next(k for k, q in enumerate(meta) if q["run"] == r and q["step"] == st)
+            rows.append((imgs[0, i], lab, float(np.abs(imgs[0, i] - real).sum())))
+        for row, (im, lab, tv) in enumerate(rows):
             ax = axes[row, j]
             ax.imshow(im, origin="lower", aspect="auto", cmap="viridis", vmin=0,
                       vmax=np.percentile(im, 99.7))
             ax.set_xticks([]); ax.set_yticks([])
             if j == 0:
                 ax.set_ylabel(lab, fontsize=9)
-        axes[1, j].text(0.97, 0.04, f"TV {tv:.2f}", color="w", fontsize=7.5, ha="right", va="bottom",
-                        transform=axes[1, j].transAxes)
+            if tv is not None:
+                ax.text(0.97, 0.04, f"TV {tv:.2f}", color="w", fontsize=7.5, ha="right", va="bottom",
+                        transform=ax.transAxes)
         axes[0, j].set_title(f"{r}, scan {0.25 * st:+.2f}°\n{what}", fontsize=7.5,
                              color=RUN_COLORS[DS[r]])
     fig.tight_layout()
