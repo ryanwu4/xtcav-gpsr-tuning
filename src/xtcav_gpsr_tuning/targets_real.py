@@ -235,10 +235,10 @@ def build_targets(name: str, phase_window_deg: float = 0.2,
               flush=True)
     if ix_off_clean.size == 0:     # E331 single-sign runs: no TCAV-off shots, off targets stay empty
         print("  no TCAV-off shots: off targets left empty (weight 0 in the fit)", flush=True)
-    # steps with on-shots of either sign (E331 runs have one TCAV sign each; for E300 the
-    # interleaved signs give the same steps as ix_plus alone); TCAV-off runs: steps of the off shots
+    # steps with on-shots of either sign or TCAV-off shots (E331 runs have one TCAV sign each; the
+    # TCAV-off run 16035 also has a few streaked shots; on E300 every step has + shots, same steps)
     on = np.concatenate([np.asarray(cls["ix_plus"], int), np.asarray(cls["ix_neg"], int)])
-    steps = np.unique(steps_per_shot[on if on.size else ix_off_clean])
+    steps = np.unique(steps_per_shot[np.concatenate([on, ix_off_clean])])
     steps = steps[steps >= 0]
     n_steps = len(steps)
     scan_vals = np.asarray(ds.params["scanVals"], float)

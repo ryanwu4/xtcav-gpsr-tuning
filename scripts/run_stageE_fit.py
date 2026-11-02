@@ -55,6 +55,7 @@ E331_CAL_SCALED = 14.19           # logbook 05-01 07:52 (1035 um/deg)
 E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
 SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
+RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 
 
 # ----------------------------------------------------------------------------- run registry
@@ -149,8 +150,11 @@ def weights(tgts):
         t["off_weights"] = (ofmed / t["off_floors"].clamp_min(ofmed)).nan_to_num(0.0)
 
 
+MODEL = D3.MODEL                  # --model: cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)
+
+
 def make_models(sessions, variant, mode, device, seed=0):
-    cfg, setup, _ = get_setup(D3.MODEL, device)
+    cfg, setup, _ = get_setup(MODEL, device)
     cfg = {**cfg, "n_particles": N_PARTICLES}
     cfg_d2 = yaml.safe_load(D3.CFG_D2.read_text())
     models, tgts, metas, runs_of = [], [], [], []
@@ -162,7 +166,7 @@ def make_models(sessions, variant, mode, device, seed=0):
         m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
                          l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
-                         row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=True).to(device)
+                         row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN).to(device)
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
     weights(tgts)
     tie(models, variant)
@@ -288,7 +292,8 @@ def load_state(models, st):
 def summary(models, runs_of, metas):
     out = {}
     for m, runs, meta in zip(models, runs_of, metas):
-        g = (1.0 + m.l2_gain_m1.detach()).cpu().tolist()
+        g = (1.0 + m.l2_gain_m1.detach()).cpu().reshape(-1).tolist()
+        g = g * len(runs) if len(g) == 1 else g
         for j, r in enumerate(runs):
             mc = json.loads(Path(MC.format(r["dataset"])).read_text())
             out[f"{meta[0]['session']}/{r['run']}"] = {
@@ -310,13 +315,13 @@ def score_full(st, sessions, variant, device):
     for m, t, meta in zip(models, tgts, metas):
         ev = eval_loss_chunked(m, t["images"], t["splits"], mask=t["mask"], step_weights=t["weights"],
                                targets_off=t["off"], off_step_weights=t["off_weights"], w_off=0.1, chunk=2 * CHUNK)
-        tv = ev["per_image_tv"].mean(0).cpu().numpy()
+        tv = np.asarray(ev["per_image_tv"]).mean(0)
         rows += [{**q, "tv": float(v)} for q, v in zip(meta, tv)]
     return rows
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -329,14 +334,18 @@ def main():
     ap.add_argument("--subset-tail", type=float, default=SUBSET_TAIL, help="last fraction of iterations on all steps")
     ap.add_argument("--targets-tag", default="_streak0.6", help="E300 targets suffix ('' = the D3 targets)")
     ap.add_argument("--tag", default=None)
+    ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)")
+    ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
     args = ap.parse_args()
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
+    MODEL, RUN_GAIN = args.model, not args.shared_gain
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
     path = OUT / "fits" / f"{tag}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "n_particles": N_PARTICLES,
+    out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
+           "n_particles": N_PARTICLES,
            "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "fits": [],
            "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
     best = None
@@ -351,7 +360,7 @@ def main():
         img = sum(e["img"] * n for e, n in zip(ev, n_img)) / sum(n_img)
         res = {"seed": s, "final_img_loss": img, "loss_last": hist[-1], "fit_seconds": time.time() - t0,
                "per_session_img": {mt[0]["session"]: e["img"] for e, mt in zip(ev, metas)},
-               "per_image_tv": [e["per_image_tv"].cpu().tolist() for e in ev], "meta": metas,
+               "per_image_tv": [np.asarray(e["per_image_tv"]).tolist() for e in ev], "meta": metas,
                "state": state(models), **summary(models, runs_of, metas)}
         out["fits"].append(res)
         print(f"{tag} restart {s}: img {img:.4f} ({', '.join(f'{k} {v:.4f}' for k, v in res['per_session_img'].items())}) "

@@ -48,6 +48,7 @@ def verify(old, wide, n_points=16, n=1024, seed=0):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bundle", default="c_b3_ema")
+    ap.add_argument("--ckpt", default=None, help="widen this checkpoint instead of the bundle's (Stage E: c_b3w)")
     ap.add_argument("--norm", help="merged table norm.json (the training frame)")
     ap.add_argument("--sweep-set", default="xtcav23e_l0b2_inj12+xtcav23w_l0b2_inj12w",
                     help="union sweep set, used when --norm is not given")
@@ -55,6 +56,10 @@ def main():
     a = ap.parse_args()
     meta = read_bundle(a.bundle)
     ck = bundle_dir(a.bundle) / meta["checkpoint"]["file"]
+    if a.ckpt:
+        import hashlib
+        ck = Path(a.ckpt)
+        meta = {"checkpoint": {"sha256": hashlib.sha256(ck.read_bytes()).hexdigest()}}
     old = load_flow(ck)
     if a.norm:
         new = KnobSpace.from_norm_json(a.norm)
