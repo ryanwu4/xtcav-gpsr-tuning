@@ -41,3 +41,8 @@ Resources (Ryan, 11-02): GPU 0 only, <= 64 CPU threads, <= ~250 GB RAM. GPU 1 is
 - 11-02 GPU queue 2 (stageE_gpu_queue2.sh): E300 reference on c_b3w (Stage E settings: per-run gain, image-cut targets) now; after the c_b3w2 export: E300 reference on c_b3w2, E300+E331 A, E300+E331 B, E331 alone (3 restarts each, ~2 h per joint restart).
 - 11-02 Ryan: 2 restarts per arm, all window steps, but per E331 run hold out the first 2, last 2 and 2 middle window steps as checks (E300 windows unchanged). stageE_windows.py -> 302 fitted + 78 held-out E331 steps (13 runs incl. 16035). run_stageE_fit.py score_summary: per run mean TV on fitted / held-out / outside steps (streaked: only the signs with a target; 16035: TCAV-off images). Note: the fit's reported "img" (eval_loss_chunked weighted mean) counts the absent sign of single-sign runs as weight-0 images, so E331's per-session img is ~half its per-image TV; use score_summary for errors.
 - 11-02 GPU queue 3 (stageE_gpu_queue3.sh) replaces queue 2: after the E300 reference on c_b3w (3 restarts, already running) and the c_b3w2 export: E300_w2, E300+E331_A_w2, E300+E331_B_w2, E331_w2, 2 restarts each (~1.7 h per joint restart).
+
+## 11-02 23:20 status
+- E300 reference on c_b3w (per-run L2 gain, 3 restarts, 16 min each) finished 17:44: img 0.537 / 0.544 / 0.565 vs shared-gain repro 0.548 / 0.574. Gains 0.94 / 0.71 / 0.78 (15668 / 15671 / 15673), same pattern as D3.
+- widebox2 campaign: Impact-T done, Bmad 1606/2751 at 503 min, ~100 rows per 22-24 min, no failures; ETA ~04:00. After-chain and queue 3 waiting on it.
+- Killed 7 idle orphaned row-fit pool workers (parent 1, from a fit killed ~13:45; ~0.7 GB each).
