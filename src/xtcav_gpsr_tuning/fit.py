@@ -30,7 +30,7 @@ import yaml
 
 from . import paths
 from .convert import cloud_to_beam
-from .screen import (ScreenGrid, com_center_image, image_zlobe_split,
+from .screen import (ScreenGrid, _weighted_mean, com_center_image, image_zlobe_split,
                      render_two_bunch)
 from .segment import (back_drift, build_segment_from_spec, element_by_name,
                       load_spec, numerical_rmatrix)
@@ -363,7 +363,8 @@ class ForwardModel(torch.nn.Module):
                  resid_tau: float = 0.3, row_center: bool = False,
                  scan_deg: torch.Tensor | None = None, l2_gain_sigma: float = 0.25,
                  fit_blur: bool = False, blur_prior_px: float = 5.0,
-                 run_idx: torch.Tensor | None = None, run_gain: bool = False):
+                 run_idx: torch.Tensor | None = None, run_gain: bool = False,
+                 beam_frame: bool = False, frame_pad_px: tuple = (100, 40)):
         """Stage-D extensions (all default-off, Stage-C behavior unchanged):
         image_anchor — render anchor='none' then COM-center the IMAGE (the shared
           Stage-D anchor op; particle-space anchors don't exist on the real side);
@@ -396,7 +397,18 @@ class ForwardModel(torch.nn.Module):
         Stage-D3 extension (several scans in one batch; default-off):
         run_idx — (B,) integer run index of every base row: the L1 and L2 shifts become one
           per run (shape (n_runs,)), everything else stays shared. base_off must equal base;
-        run_gain — with run_idx, one L2 scan gain per run as well."""
+        run_gain — with run_idx, one L2 scan gain per run as well.
+
+        Stage-E extension (default-off):
+        beam_frame — image_anchor the way the real targets are made (targets_real.anchor_and_crop):
+          render on a frame larger than the analysis grid by frame_pad_px (x, y) on each side,
+          centred on the step's TCAV-off charge centroid (one frame for the +V, -V and off images,
+          like the camera frame; offset detached), row correction and blur there, then COM-centre
+          and crop the analysis grid out of its centre and renormalise. Without it the render
+          window is the analysis grid on the screen axis, and an off-axis model beam loses charge
+          off its edge before the anchor (E331: 35-50 %, results/stageE/diag/clip_*).
+          frame_pad_px (100, 40) -> 500 x 240 px: +35 % time per row at 8-row chunks vs the
+          axis render at 12 (scripts/stageE_frame_timing.py; (150, 80) does not fit 12-row chunks)."""
         super().__init__()
         self.s = setup
         self.register_buffer("base", base_knobs_norm.to(setup.device))  # (B,n_knob)
@@ -406,6 +418,12 @@ class ForwardModel(torch.nn.Module):
         self.image_anchor = image_anchor
         self.phi_ensemble = phi_ensemble
         self.row_center = row_center
+        self.beam_frame = bool(beam_frame)
+        if self.beam_frame:
+            g = setup.grid
+            self._frame_grid = ScreenGrid(pixel_m=g.pixel_m, nx=g.nx + 2 * int(frame_pad_px[0]),
+                                          ny=g.ny + 2 * int(frame_pad_px[1]), bandwidth_m=g.bandwidth_m,
+                                          dtype=g.dtype, device=g.device)
         if base_off_norm is not None:
             self.register_buffer("base_off", base_off_norm.to(setup.device))
         else:
@@ -678,17 +696,37 @@ class ForwardModel(torch.nn.Module):
         beam = back_drift(beam, self.handoff_back_drift_m)  # exit -> entrance
         return beam, qd, qw
 
-    def _render(self, beam, qd, qw, sign: float, phi_deg: float) -> torch.Tensor:
-        """Track at TDC sign×V, phase phi_deg; render (B, ny, nx) un-anchored when
-        image_anchor (anchoring is applied after any row correction)."""
+    def _track(self, beam, sign: float, phi_deg: float):
+        """Track at TDC sign×V, phase phi_deg."""
         self._tdc.voltage = sign * self.v_nominal * (1.0 + self.veff_frac)
         self._tdc.phase = torch.tensor(phi_deg / 360.0, dtype=torch.float64,
-                                       device=qd.device)
-        out = self.s.segment.track(beam)
+                                       device=self.base.device)
+        return self.s.segment.track(beam)
+
+    def _frame_xy0(self, beam, qd, qw):
+        """beam_frame: centre (x0, y0), each (B, 1), of a step's render frame = the TCAV-off
+        image's charge centroid (detached); None without beam_frame."""
+        if not self.beam_frame:
+            return None
+        out = self._track(beam, 0.0, 0.0)
+        q = torch.cat([qd, qw], dim=1)
+        return _weighted_mean(out.x, q).detach(), _weighted_mean(out.y, q).detach()
+
+    def _render(self, beam, qd, qw, sign: float, phi_deg: float, xy0=None) -> torch.Tensor:
+        """Track at TDC sign×V, phase phi_deg; render (B, ny, nx) un-anchored when
+        image_anchor (anchoring is applied after any row correction). With beam_frame
+        the larger frame is centred on xy0 (_frame_xy0; None = this image's own centroid)."""
+        out = self._track(beam, sign, phi_deg)
+        x, y, grid = out.x, out.y, self.s.grid
+        if self.beam_frame:
+            if xy0 is None:
+                q = torch.cat([qd, qw], dim=1)
+                xy0 = _weighted_mean(x, q).detach(), _weighted_mean(y, q).detach()
+            x, y, grid = x - xy0[0], y - xy0[1], self._frame_grid
         nd = self.n
-        img = render_two_bunch((out.x[:, :nd], out.y[:, :nd]),
-                               (out.x[:, nd:], out.y[:, nd:]),
-                               qd, qw, self.s.grid,
+        img = render_two_bunch((x[:, :nd], y[:, :nd]),
+                               (x[:, nd:], y[:, nd:]),
+                               qd, qw, grid,
                                anchor="none" if self.image_anchor else self.anchor,
                                y_scale=torch.exp(self.log_nu_y))
         return img
@@ -717,6 +755,10 @@ class ForwardModel(torch.nn.Module):
         # the zero-padded shift can push charge off-frame, so restore unit sum
         # to match the target convention (audit #10)
         img = com_center_image(img)
+        if self.beam_frame:                               # analysis grid out of the frame centre
+            g, (H, W) = self.s.grid, img.shape[-2:]
+            r0, c0 = (H - g.ny) // 2, (W - g.nx) // 2
+            img = img[..., r0:r0 + g.ny, c0:c0 + g.nx]
         return img / img.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-30)
 
     def forward(self, rows: list | None = None) -> tuple[torch.Tensor, torch.Tensor]:
@@ -726,14 +768,15 @@ class ForwardModel(torch.nn.Module):
         if rows is not None:
             knobs = knobs[rows]
         beam, qd, qw = self._beam(knobs, rows)
-        shifts = (off_row_shifts(self._render(beam, qd, qw, 0.0, 0.0))
+        xy0 = self._frame_xy0(beam, qd, qw)
+        shifts = (off_row_shifts(self._render(beam, qd, qw, 0.0, 0.0, xy0))
                   if self.row_center else None)
         phis = self.phi_ensemble if self.phi_ensemble else [self.phi * 360.0]
         images, splits = [], []
         for sign in (+1.0, -1.0):
             acc = None
             for phi_deg in phis:
-                img = self._render(beam, qd, qw, sign, phi_deg)
+                img = self._render(beam, qd, qw, sign, phi_deg, xy0)
                 if shifts is not None:
                     img = shift_rows(img, shifts)
                 # anchor per phi-member THEN average (mirrors per-shot
@@ -759,7 +802,8 @@ class ForwardModel(torch.nn.Module):
         if rows is not None:
             knobs = knobs[rows]
         beam, qd, qw = self._beam(knobs, rows)
-        raw = [self._render(beam, qd, qw, sign, self.phi * 360.0)
+        xy0 = self._frame_xy0(beam, qd, qw)
+        raw = [self._render(beam, qd, qw, sign, self.phi * 360.0, xy0)
                for sign in (+1.0, -1.0, 0.0)]
         if self.row_center:
             shifts = off_row_shifts(raw[2])

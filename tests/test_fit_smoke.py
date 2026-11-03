@@ -56,3 +56,19 @@ def test_recover_single_mover_delta():
     for k, v in res["pulls"].items():
         if k != knob and k.endswith("Offset"):
             assert abs(v) < 1.5, (k, v)
+
+
+def test_beam_frame_matches_axis_frame_on_grid():
+    """beam_frame only moves the render window: for a beam well inside the axis-centred grid the
+    COM-anchored images agree with the old render up to the sub-pixel resampling of the anchor."""
+    sys.path.insert(0, str(paths.TWOBUNCH_SRC))
+    from xtcav_gpsr_tuning.fit import ForwardModel, load_setup
+
+    cfg, setup = load_setup(device="cpu")
+    base = torch.full((2, 23), 0.5, dtype=torch.float64)
+    kw = dict(n_particles=2048, seed=0, anchor="none", image_anchor=True)
+    with torch.no_grad():
+        old, _ = ForwardModel(setup, base, cfg["voltage_V"], **kw)()
+        new, _ = ForwardModel(setup, base, cfg["voltage_V"], beam_frame=True, **kw)()
+    tv = (old - new).abs().sum(dim=(-2, -1))
+    assert float(tv.max()) < 0.05, tv

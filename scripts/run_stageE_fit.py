@@ -56,6 +56,7 @@ E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
 SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
+BEAM_FRAME = False                # --beam-frame: render window centred on the beam (ForwardModel.beam_frame, 11-03)
 L1_SESSION_SIGMA = {"E331": 5.0}
 # Target orientation per session (flip rows, swap signs). E300 = the D2 winner. E331: the streak direction at a
 # given TCAV phase label is REVERSED vs E300 (shot-jitter centroid slope at +90 deg: E300 -1016..-1098 um/deg,
@@ -195,7 +196,8 @@ def make_models(sessions, variant, mode, device, seed=0):
         m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
                          l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
-                         row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN).to(device)
+                         row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
+                         beam_frame=BEAM_FRAME).to(device)
         if sname in L1_SESSION_SIGMA:
             m.attach_l1_session(L1_SESSION_SIGMA[sname])
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
@@ -279,7 +281,9 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
                 imgs, splits, off = m.forward_full(rows=rows)
                 per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1)) * t["weights"][:, rows]
                 l = per_img.sum() / (2 * ntot)
-                d_split = (splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)
+                # nan_to_num: single-sign E331 runs have NaN split targets in the empty slot (weight 0);
+                # NaN * 0 made the logged loss NaN (the gradient was already 0 there)
+                d_split = ((splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)).nan_to_num(0.0)
                 l = l + w_q * d_split.sum() / (2 * ntot)
                 d_off = (off - t["off"][rows]).abs().sum(dim=(-2, -1)) * t["off_weights"][rows]
                 l = l + w_off * d_off.sum() / ntot
@@ -363,7 +367,7 @@ def score_full(st, sessions, variant, device):
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -379,11 +383,12 @@ def main():
     ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)")
     ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
     ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
+    ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
-    MODEL, RUN_GAIN, SMOKE = args.model, not args.shared_gain, args.smoke
+    MODEL, RUN_GAIN, SMOKE, BEAM_FRAME = args.model, not args.shared_gain, args.smoke, args.beam_frame
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
@@ -391,7 +396,7 @@ def main():
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
            "n_particles": N_PARTICLES,
-           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "fits": [],
+           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME, "fits": [],
            "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
     best = None
     for s in range(args.seed0, args.seed0 + args.restarts):
