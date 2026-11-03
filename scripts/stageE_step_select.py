@@ -14,8 +14,11 @@ sustained divergence (>= RUN_FAIL consecutive failing steps); deep compression i
 out, as in D3. The L2 offset is fitted on the side with more steps (the under-compressed branch in
 every E331 run), and the BC14 BLEN peak of the S2E scan vs the real one is reported as a check.
 
-  ~/miniconda3/envs/slac-rl/bin/python scripts/stageE_step_select.py
--> results/stageE/step_selection.json, results/stageE/figures/step_selection.png
+  ~/miniconda3/envs/slac-rl/bin/python scripts/stageE_step_select.py [--flip-sign]
+-> results/stageE/step_selection_s2e_{labelsign,flipsign}.json, off_run_window_s2e_*.json, figures/step_selection_s2e_*.png
+   (11-03: tagged outputs, so this never overwrites the model-free windows of stageE_windows.py that the fits use;
+   --flip-sign compares each run with the S2E sims at the opposite Bmad TCAV sign, stageE_s2e_scan.py --flip-sign.
+   By the image pairing, E331 camera +90 = Bmad +V, i.e. the label-sign sims are the physical sign for E331.)
 """
 
 import json
@@ -51,7 +54,7 @@ def grow(order, passed):
     return [int(i) for i in order[:last + 1]]
 
 
-def select(ds):
+def select(ds, flip=False):
     mc = json.loads((S2R / "tier1_sim_scans" / ds / "machine_config.json").read_text())
     sign = {"+90": 1.0, "-90": -1.0}[mc["xtcav_sign"]]
     l2ref = L2REF[ds]
@@ -59,9 +62,9 @@ def select(ds):
     sv = np.asarray(mc["L2_scan_vals_deg"], float)
     n = len(sv)
     rp, rlo, rhi = per_step(R["eg_sep_median_um"], R["step"], R["streak_sign"], n, sign)
-    run_dir = S2R / "tier1_sim_scans" / ds / f"l2ref{l2ref:+.2f}_e331beam"
+    run_dir = S2R / "tier1_sim_scans" / ds / (f"l2ref{l2ref:+.2f}_e331beam" + ("_flipsign" if flip else ""))
     S = np.load(run_dir / "features.npz")
-    sel = S["streak_sign"] == sign
+    sel = S["streak_sign"] == (-sign if flip else sign)
     o = np.argsort(S["scan_val"][sel])
     ssv, ssep = S["scan_val"][sel][o], S["eg_sep_median_um"][sel][o]
     i_min = int(np.nanargmin(np.where(rp >= 0, rp, np.nan)))
@@ -117,10 +120,15 @@ def figure(res, path):
 
 
 def main():
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--flip-sign", action="store_true")
+    args = ap.parse_args()
+    tag = "_s2e_flipsign" if args.flip_sign else "_s2e_labelsign"
     res = {}
     for ds in STREAKED:
         try:
-            res[ds] = select(ds)
+            res[ds] = select(ds, args.flip_sign)
         except FileNotFoundError as e:
             print(f"{ds}: missing {e.filename}")
             continue
@@ -129,12 +137,12 @@ def main():
               f"start {len(r['windows']['start'])} / end {len(r['windows']['end'])} steps; min at scan "
               f"{r['scan_vals_deg'][r['i_min']]:+.2f}; BC14 peak real {r['bc14_peak_scan_real']:+.2f} vs S2E "
               f"{r['bc14_peak_scan_sim_aligned']:+.2f}", flush=True)
-    (OUT / "step_selection.json").write_text(json.dumps(res, indent=1))
-    figure(res, OUT / "figures" / "step_selection.png")
-    off_window(res)
+    (OUT / f"step_selection{tag}.json").write_text(json.dumps(res, indent=1))
+    figure(res, OUT / "figures" / f"step_selection{tag}.png")
+    off_window(res, tag)
 
 
-def off_window(res):
+def off_window(res, tag):
     """Window of the TCAV-off run 16035 (no separation to compare): on each side of its BC14 BLEN
     plateau, the steps at least as far from the plateau centre as the streaked runs' windows reach
     there (median over runs of their closest kept step); L2 reference = BC14 anchor + the streaked
@@ -158,7 +166,7 @@ def off_window(res):
     delta = float(np.median([r["delta_deg"] for r in res.values()]))
     out = {"dataset": ds, "bc14_centre_scan": c, "min_distance_deg": {str(k): v for k, v in lim.items()},
            "l2_ref": L2REF[ds] + delta, "delta_deg": delta, "kept_steps": keep}
-    (OUT / "off_run_window.json").write_text(json.dumps(out, indent=1))
+    (OUT / f"off_run_window{tag}.json").write_text(json.dumps(out, indent=1))
     print(f"{ds}: {len(keep)} steps (|scan - BC14 centre| >= {lim}), L2_ref {out['l2_ref']:.2f}")
 
 

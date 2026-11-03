@@ -66,8 +66,8 @@ SMOKE = False                     # --smoke: only steps inside the current model
 
 
 # ----------------------------------------------------------------------------- run registry
-def e300_runs(targets_tag="_streak0.6"):
-    sel = json.loads((D3.OUT / "step_selection.json").read_text())
+def e300_runs(targets_tag="_streak0.6", windows="step_selection.json"):
+    sel = json.loads((D3.OUT / windows).read_text())          # --e300-windows (results/stageD3/)
     runs = []
     for r in D3.ORDER:
         spec = D3.RUNS[r]
@@ -379,17 +379,19 @@ def main():
     ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)")
     ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
     ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
+    ap.add_argument("--e300-windows", default="step_selection.json",
+                    help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
     MODEL, RUN_GAIN, SMOKE = args.model, not args.shared_gain, args.smoke
-    SESSIONS["E300"] = lambda: e300_runs(args.targets_tag)
+    SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
     path = OUT / "fits" / f"{tag}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
            "n_particles": N_PARTICLES,
-           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "fits": [],
+           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "fits": [],
            "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
     best = None
     for s in range(args.seed0, args.seed0 + args.restarts):

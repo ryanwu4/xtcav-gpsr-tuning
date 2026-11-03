@@ -54,14 +54,16 @@ def main():
     ap.add_argument("--probe", default=None, help="LO:HI:STEP absolute L2 phases, track to ENDBC14_2 only")
     ap.add_argument("--l1-abs", type=float, default=None)
     ap.add_argument("--outtag", default=None)
+    ap.add_argument("--flip-sign", action="store_true",
+                    help="track the OPPOSITE Bmad TCAV sign to the run label (sign check, 11-03); tag gets _flipsign")
     args = ap.parse_args()
 
     out_dir = OUT_ROOT / args.dataset
     mc = json.loads((out_dir / "machine_config.json").read_text())
     beam = BEAMS / f"sep{mc['laser_separation_ps']:g}ps" / "beam_L0AFEND.h5"
-    sign = {"+90": 1.0, "-90": -1.0, "off": 0.0}[str(mc["xtcav_sign"])]
+    sign = {"+90": 1.0, "-90": -1.0, "off": 0.0}[str(mc["xtcav_sign"])] * (-1.0 if args.flip_sign else 1.0)
     tag = args.outtag or (f"probe_l1{args.l1_abs if args.l1_abs is not None else mc['L1_anchor_deg']:+.2f}"
-                          if args.probe else f"l2ref{args.l2ref:+.2f}_e331beam")
+                          if args.probe else f"l2ref{args.l2ref:+.2f}_e331beam") + ("_flipsign" if args.flip_sign and not args.outtag else "")
     run_dir = out_dir / tag
     scratch = run_dir / "scratch"
     scratch.mkdir(parents=True, exist_ok=True)
