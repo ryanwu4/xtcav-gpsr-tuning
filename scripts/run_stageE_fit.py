@@ -57,6 +57,11 @@ SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 L1_SESSION_SIGMA = {"E331": 5.0}
+# Target orientation per session (flip rows, swap signs). E300 = the D2 winner. E331: the streak direction at a
+# given TCAV phase label is REVERSED vs E300 (shot-jitter centroid slope at +90 deg: E300 -1016..-1098 um/deg,
+# E331 +925..+1147) while both model segments streak the same way (signed R15 +14.7 / +12.4), so the E331
+# camera signs map to the model slots without the swap (scripts/stageE_pairing_check.py, 11-03).
+HYP = {"E300": D3.HYP, "E331": (D3.HYP[0], not D3.HYP[1])}
 SMOKE = False                     # --smoke: only steps inside the current model's L2 box, few iterations  # Ryan 11-02: one E331 L1 offset (wide prior) + the per-run 2 deg shifts
 
 
@@ -134,7 +139,7 @@ def build(session, runs, setup_s, cfg, mode, device):
             if not steps:
                 continue
         raw = load_targets({**cfg, "targets_npz": r["targets"]}, device=device)
-        t = {**orient_targets(raw, *D3.HYP), "off_floors": raw["off_floors"]}
+        t = {**orient_targets(raw, *HYP[session]), "off_floors": raw["off_floors"]}
         if r["off_only"]:
             t["floors"] = torch.full_like(t["floors"], float("nan"))      # no streaked targets
         bases.append(base[steps])
