@@ -68,7 +68,8 @@ def e300_runs(targets_tag="_streak0.6"):
         spec = D3.RUNS[r]
         runs.append({"run": r, "dataset": spec["dataset"], "l2_ref": spec["l2_ref"],
                      "targets": spec["targets"].replace(".npz", f"{targets_tag}.npz"),
-                     "window": sel[spec["dataset"]]["kept_steps"], "separation_ps": None, "off_only": False})
+                     "window": sel[spec["dataset"]]["kept_steps"], "heldout": [], "separation_ps": None,
+                     "off_only": False})
     return runs
 
 
@@ -79,13 +80,15 @@ def e331_runs():
         mc = json.loads(Path(MC.format(ds)).read_text())
         runs.append({"run": ds[5:], "dataset": ds, "l2_ref": r["l2ref_real_deg"],
                      "targets": f"results/stageE/{ds[5:]}/targets_rowref_clean_streak0.6.npz",
-                     "window": r["kept_steps"], "separation_ps": mc["laser_separation_ps"], "off_only": False})
+                     "window": r["kept_steps"], "heldout": r.get("heldout_steps", []),
+                     "separation_ps": mc["laser_separation_ps"], "off_only": False})
     off = json.loads((OUT / "off_run_window.json").read_text()) if (OUT / "off_run_window.json").exists() else None
     if off:
         mc = json.loads(Path(MC.format("E331_16035")).read_text())
         runs.append({"run": "16035", "dataset": "E331_16035", "l2_ref": off["l2_ref"],
                      "targets": "results/stageE/16035/targets_rowref_clean_streak0.6.npz",
-                     "window": off["kept_steps"], "separation_ps": mc["laser_separation_ps"], "off_only": True})
+                     "window": off["kept_steps"], "heldout": off.get("heldout_steps", []),
+                     "separation_ps": mc["laser_separation_ps"], "off_only": True})
     return runs
 
 
@@ -341,10 +344,16 @@ def score_full(st, sessions, variant, device):
     load_state(models, st)
     rows = []
     for m, t, meta in zip(models, tgts, metas):
-        ev = eval_loss_chunked(m, t["images"], t["splits"], mask=t["mask"], step_weights=t["weights"],
-                               targets_off=t["off"], off_step_weights=t["off_weights"], w_off=0.1, chunk=2 * CHUNK)
-        tv = np.asarray(ev["per_image_tv"]).mean(0)
-        rows += [{**q, "tv": float(v)} for q, v in zip(meta, tv)]
+        tv, tv_off = [], []
+        for lo in range(0, m.base.shape[0], 2 * CHUNK):
+            r = list(range(lo, min(lo + 2 * CHUNK, m.base.shape[0])))
+            imgs, _, off = m.forward_full(rows=r)
+            per = (imgs - t["images"][:, r]).abs().sum(dim=(-2, -1))             # (2, rows)
+            has = (t["images"][:, r].sum(dim=(-2, -1)) > 0).to(per.dtype)          # signs with a target
+            tv.append(((per * has).sum(0) / has.sum(0).clamp_min(1.0)).cpu())
+            tv_off.append((off - t["off"][r]).abs().sum(dim=(-2, -1)).cpu())
+        tv, tv_off = torch.cat(tv).numpy(), torch.cat(tv_off).numpy()
+        rows += [{**q, "tv": float(v), "tv_off": float(o)} for q, v, o in zip(meta, tv, tv_off)]
     return rows
 
 
@@ -397,8 +406,28 @@ def main():
         if best is None or img < best["final_img_loss"]:
             best = res
         path.write_text(json.dumps(out, indent=1))
-    out["score_full"] = {"seed": best["seed"], "rows": score_full(best["state"], args.sessions, args.variant, device)}
+    rows = score_full(best["state"], args.sessions, args.variant, device)
+    out["score_full"] = {"seed": best["seed"], "rows": rows, "summary": score_summary(rows, args.sessions)}
     path.write_text(json.dumps(out, indent=1))
+    for k, v in out["score_full"]["summary"].items():
+        print(f"  {k}: " + ", ".join(f"{c} {v[c]['tv']:.3f} (n {v[c]['n']})" for c in ("fit", "heldout", "outside")
+                                     if v[c]["n"]), flush=True)
+
+
+def score_summary(rows, sessions):
+    """Per run: mean image TV over the fitted window steps, the held-out window steps, and every other
+    step of the scan; streaked images averaged over the signs that have a target (E331 runs have one),
+    the TCAV-off images for 16035."""
+    spec = {(sname, r["run"]): r for sname in sessions for r in SESSIONS[sname]()}
+    out = {}
+    for (sname, run), r in spec.items():
+        sel = [q for q in rows if q["session"] == sname and q["run"] == run]
+        cat = lambda q: "fit" if q["step"] in r["window"] else "heldout" if q["step"] in r["heldout"] else "outside"
+        key = "tv_off" if r["off_only"] else "tv"
+        out[f"{sname}/{run}"] = {c: {"tv": float(np.mean([q[key] for q in sel if cat(q) == c])) if any(cat(q) == c for q in sel) else None,
+                                     "n": sum(cat(q) == c for q in sel)} for c in ("fit", "heldout", "outside")}
+        out[f"{sname}/{run}"]["image"] = "TCAV off" if r["off_only"] else "streaked (signs with a target)"
+    return out
 
 
 if __name__ == "__main__":

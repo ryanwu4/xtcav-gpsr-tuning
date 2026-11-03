@@ -13,6 +13,8 @@ peak; on the +90 deg runs the energy gate does not split drive from witness). In
     inside a COM-centred grid window < MIN_CAPTURE, from the daq2npz per-shot images);
   - the TCAV-off run 16035 gets the median pair distance.
 L2 reference: the BC14-peak anchoring (results/stageE/l2ref_bc14.json), unchanged.
+Held out (Ryan, 11-02): per E331 run the first 2 and last 2 window steps and 2 adjacent steps in the
+middle are NOT fitted and are scored as checks ("heldout_steps"; "kept_steps" = the fitted rest).
 
   ~/miniconda3/envs/slac-rl/bin/python scripts/stageE_windows.py
 -> results/stageE/step_selection.json (streaked runs), results/stageE/off_run_window.json (16035)
@@ -35,6 +37,7 @@ L2REF = json.loads((OUT / "l2ref_bc14.json").read_text())
 PAIRS = [("16021", "16022"), ("16024", "16023"), ("16025", "16027"), ("16029", "16028"),
          ("16030", "16032"), ("16034", "16033")]          # (+90 run, -90 run), same L1 / PSDL setpoint
 DEEP_MARGIN_DEG, MIN_CAPTURE = 1.0, 0.98
+HOLD_END, HOLD_MID = 2, 2
 
 
 def mc(run):
@@ -76,11 +79,14 @@ def window(run, dist):
     c = bc14_centre(m)
     cap = capture(run, len(sv))
     # under-compressed side = scan values below the BC14 peak (L2 = L2_ref + scan for every run)
-    keep = [i for i in range(len(sv)) if sv[i] < c - dist - DEEP_MARGIN_DEG and cap[i] >= MIN_CAPTURE]
+    win = sorted(i for i in range(len(sv)) if sv[i] < c - dist - DEEP_MARGIN_DEG and cap[i] >= MIN_CAPTURE)
+    mid = len(win) // 2
+    held = sorted(set(win[:HOLD_END] + win[-HOLD_END:] + win[mid - HOLD_MID // 2: mid - HOLD_MID // 2 + HOLD_MID]))
+    keep = [i for i in win if i not in held]
     return {"dataset": f"E331_{run}", "sign": m["xtcav_sign"], "l2ref_real_deg": L2REF[f"E331_{run}"],
             "bc14_centre_scan": c, "deep_from_bc14_deg": dist + DEEP_MARGIN_DEG,
-            "capture": cap.tolist(), "kept_steps": keep, "kept_scan_deg": [float(sv[i]) for i in keep],
-            "n_kept": len(keep), "scan_vals_deg": sv.tolist()}
+            "capture": cap.tolist(), "window_steps": win, "heldout_steps": held, "kept_steps": keep,
+            "kept_scan_deg": [float(sv[i]) for i in keep], "n_kept": len(keep), "scan_vals_deg": sv.tolist()}
 
 
 def main():
@@ -93,7 +99,8 @@ def main():
                                   "sep_min_dist_own_deg": sep_min_distance(run)[0]}
             r = res[f"E331_{run}"]
             print(f"E331_{run} ({r['sign']}): separation minimum {d:.2f} deg before BC14 (own run "
-                  f"{r['sep_min_dist_own_deg']:.2f}); kept {r['n_kept']} steps, scan "
+                  f"{r['sep_min_dist_own_deg']:.2f}); window {len(r['window_steps'])}, held out "
+                  f"{r['heldout_steps']}, fitted {r['n_kept']} steps, scan "
                   f"{min(r['kept_scan_deg'], default=np.nan):+.2f}..{max(r['kept_scan_deg'], default=np.nan):+.2f}",
                   flush=True)
     (OUT / "step_selection.json").write_text(json.dumps(res, indent=1))
