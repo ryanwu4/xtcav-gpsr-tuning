@@ -56,6 +56,8 @@ E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
 SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
+L1_SESSION_SIGMA = {"E331": 5.0}
+SMOKE = False                     # --smoke: only steps inside the current model's L2 box, few iterations  # Ryan 11-02: one E331 L1 offset (wide prior) + the per-run 2 deg shifts
 
 
 # ----------------------------------------------------------------------------- run registry
@@ -116,12 +118,18 @@ def build(session, runs, setup_s, cfg, mode, device):
         mc = json.loads(Path(MC.format(r["dataset"])).read_text())
         cfg_r = {**cfg, "machine_config": MC.format(r["dataset"]),
                  "l1_anchor_deg": float(mc["L1_anchor_deg"]), "l2_ref_deg": r["l2_ref"]}
-        base = conditioning(setup_s, cfg_r)
+        base = conditioning(setup_s, cfg_r) if not SMOKE else _cond_subset(setup_s, cfg_r, mc, r)
         if session == "E331":
             keys = setup_s.norm["knob_keys"]
             base[:, keys.index(CHARGE_KEY)] = _u(setup_s.norm, CHARGE_KEY, E331_CHARGE_PC)
             base[:, keys.index(DELAY_KEY)] = _u(setup_s.norm, DELAY_KEY, r["separation_ps"])
         steps = list(range(base.shape[0])) if mode == "full" else r["window"]
+        if SMOKE:                 # code-path check before the widened surrogate exists
+            j2 = setup_s.norm["knob_keys"].index("L2PhaseSet")
+            lo, hi = float(setup_s.norm["knob_low"][j2]) + 0.5, float(setup_s.norm["knob_high"][j2]) - 0.5
+            steps = [i for i in steps if lo <= r["l2_ref"] + mc["L2_scan_vals_deg"][i] <= hi][:6]
+            if not steps:
+                continue
         raw = load_targets({**cfg, "targets_npz": r["targets"]}, device=device)
         t = {**orient_targets(raw, *D3.HYP), "off_floors": raw["off_floors"]}
         if r["off_only"]:
@@ -137,6 +145,19 @@ def build(session, runs, setup_s, cfg, mode, device):
            "floors": torch.cat([t["floors"] for t in tg], 1), "off": torch.cat([t["off"] for t in tg], 0),
            "mask": tg[0]["mask"], "off_floors": torch.cat([t["off_floors"] for t in tg], 0)}
     return torch.cat(bases, 0), torch.tensor(ridx), torch.cat(scans), tgt, meta
+
+
+def _cond_subset(setup_s, cfg_r, mc, r):
+    """conditioning() with out-of-box rows' L2 clipped into the box (smoke runs only: those rows are
+    then dropped by the step filter)."""
+    j2 = setup_s.norm["knob_keys"].index("L2PhaseSet")
+    lo, hi = float(setup_s.norm["knob_low"][j2]), float(setup_s.norm["knob_high"][j2])
+    l2 = np.clip(r["l2_ref"] + np.asarray(mc["L2_scan_vals_deg"]), lo, hi)
+    mc2 = {**mc, "L2_scan_vals_deg": (l2 - r["l2_ref"]).tolist()}
+    tmp = OUT / "smoke" / f"machine_config_{r['dataset']}.json"
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_text(json.dumps(mc2))
+    return conditioning(setup_s, {**cfg_r, "machine_config": str(tmp)})
 
 
 def weights(tgts):
@@ -167,6 +188,8 @@ def make_models(sessions, variant, mode, device, seed=0):
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
                          l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
                          row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN).to(device)
+        if sname in L1_SESSION_SIGMA:
+            m.attach_l1_session(L1_SESSION_SIGMA[sname])
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
     weights(tgts)
     tie(models, variant)
@@ -258,7 +281,10 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         l_cal = sum(_nuisance_prior(m, 0.0, cfg.get("nu_y_prior_sigma"), None, None,
                                     cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
                                     D3.L1_SIGMA_DEG, latent=False) for k, m in enumerate(models))
-        pen = lam * (knob_prior(models, variant) + l_nuis) + lam_cal * l_cal + lam_cal * models[0].blur_chi2()
+        l_sess = sum(((m.l1_session_deg / m.l1_session_sigma) ** 2) for m in models
+                     if getattr(m, "l1_session_deg", None) is not None)
+        pen = (lam * (knob_prior(models, variant) + l_nuis + l_sess) + lam_cal * l_cal
+               + lam_cal * models[0].blur_chi2())
         pen.backward()
         tot += float(pen.detach())
         opt.step()
@@ -276,7 +302,8 @@ def evaluate(models, tgts, cfg):
     return out
 
 
-STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1", "blur_u")
+STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1",
+              "blur_u", "l1_session_deg")
 
 
 def state(models):
@@ -294,10 +321,11 @@ def summary(models, runs_of, metas):
     for m, runs, meta in zip(models, runs_of, metas):
         g = (1.0 + m.l2_gain_m1.detach()).cpu().reshape(-1).tolist()
         g = g * len(runs) if len(g) == 1 else g
+        l1s = float(m.l1_session_deg) if getattr(m, "l1_session_deg", None) is not None else 0.0
         for j, r in enumerate(runs):
             mc = json.loads(Path(MC.format(r["dataset"])).read_text())
             out[f"{meta[0]['session']}/{r['run']}"] = {
-                "l1_deg": float(mc["L1_anchor_deg"]) + float(m.l1_shift_deg[j]),
+                "l1_deg": float(mc["L1_anchor_deg"]) + float(m.l1_shift_deg[j]) + l1s, "l1_session_deg": l1s,
                 "l2_ref_deg": r["l2_ref"] + float(m.l2_shift_deg[j]), "l2_gain": g[j],
                 "nu_y": float(torch.exp(m.log_nu_y)), "v_eff_V": float(m.v_nominal)}
     pulls = {}
@@ -321,7 +349,7 @@ def score_full(st, sessions, variant, device):
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -336,9 +364,10 @@ def main():
     ap.add_argument("--tag", default=None)
     ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)")
     ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
+    ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
     args = ap.parse_args()
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
-    MODEL, RUN_GAIN = args.model, not args.shared_gain
+    MODEL, RUN_GAIN, SMOKE = args.model, not args.shared_gain, args.smoke
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"

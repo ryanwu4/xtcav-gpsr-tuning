@@ -540,6 +540,13 @@ class ForwardModel(torch.nn.Module):
         self.register_buffer("sess_mask", m)
         self.delta_sess_raw = torch.nn.Parameter(torch.zeros_like(self.delta_raw))
 
+    def attach_l1_session(self, sigma_deg: float) -> None:
+        """Stage E: one fitted L1 offset [deg] common to all rows (a session's L1 readback offset), on
+        top of the per-run shifts; its prior width is l1_session_sigma (the caller adds the prior)."""
+        self.l1_session_deg = torch.nn.Parameter(torch.zeros((), dtype=torch.float64,
+                                                             device=self.delta_raw.device))
+        self.l1_session_sigma = float(sigma_deg)
+
     def bounded(self, raw: torch.Tensor) -> torch.Tensor:
         """Raw knob parameters -> normalized deltas inside the box (the delta_norm transform)."""
         t = torch.tanh(raw)
@@ -577,9 +584,11 @@ class ForwardModel(torch.nn.Module):
                                   + (self._per_row(self.l2_shift_deg) / self._l2_span_deg
                                      ).to(torch.float32)).clamp(0.0, 1.0)
         if self.l1_shift_deg.requires_grad or bool((self.l1_shift_deg != 0.0).any()):
+            l1 = self._per_row(self.l1_shift_deg)
+            if getattr(self, "l1_session_deg", None) is not None:
+                l1 = l1 + self.l1_session_deg
             k[:, self._l1_col] = (k[:, self._l1_col]
-                                  + (self._per_row(self.l1_shift_deg) / self._l1_span_deg
-                                     ).to(torch.float32)).clamp(0.0, 1.0)
+                                  + (l1 / self._l1_span_deg).to(torch.float32)).clamp(0.0, 1.0)
         if self.scan_deg is not None:
             k[:, self._l2_col] = (k[:, self._l2_col]
                                   + (self._per_row(self.l2_gain_m1) * self.scan_deg / self._l2_span_deg
