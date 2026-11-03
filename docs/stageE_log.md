@@ -46,3 +46,10 @@ Resources (Ryan, 11-02): GPU 0 only, <= 64 CPU threads, <= ~250 GB RAM. GPU 1 is
 - E300 reference on c_b3w (per-run L2 gain, 3 restarts, 16 min each) finished 17:44: img 0.537 / 0.544 / 0.565 vs shared-gain repro 0.548 / 0.574. Gains 0.94 / 0.71 / 0.78 (15668 / 15671 / 15673), same pattern as D3.
 - widebox2 campaign: Impact-T done, Bmad 1606/2751 at 503 min, ~100 rows per 22-24 min, no failures; ETA ~04:00. After-chain and queue 3 waiting on it.
 - Killed 7 idle orphaned row-fit pool workers (parent 1, from a fit killed ~13:45; ~0.7 GB each).
+
+## 11-03 05:10 c_b3w2_ema exported
+- widebox2 campaign: 2751 ok, 0 failed, 12.67 h wall (done 03:34).
+- Merged table N=18619 (drive-density 18609, witness-viable 18434); the 231 out-of-bounds rows are the same 231 as in the D2 merge (older campaigns), so none from widebox2. Truth 18435 rows with a spacing.
+- Widened knobs vs c_b3w: L2PhaseSet -41.5..-27.5 -> -49..-27.5, d2 delay 7.5..10.5 -> 7.0..11.5 ps, charge 1350..2150 -> 1350..2450 pC; old-box observables unchanged by widening (max rel. diff 1.7e-5).
+- Fine-tune 03:43-05:06: best val paired-delta rms 4.37 um (epoch 16) vs 3.99 for c_b3w, but on a validation split that now includes the wide-box rows, so not like-for-like; E300_w2 vs E300_cnfwide is the old-box check.
+- models/c_b3w2_ema written 05:06; queue 3 picks it up next.
