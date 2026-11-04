@@ -165,3 +165,17 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
 ## 11-04 00:00 all runs stopped (Ryan: found an elog with the two-bunch characterization steps; examine it before continuing)
 - Stopped: queue 9 (E331_sep image fit on GPU, mid-fit, no JSON; the charge-held probe phys_base_qhold at ~iter 10; B_sep / A_sep never started), the drive_fraction 0.65 test (Impact-T beams aborted: results/stageE/injector/sep{8.8,10.3}ps_df0.65/ are partial, no beam file; no Bmad scans run), the fixed-L1 probe queue (never started). No processes left, GPU idle.
 - Source: XTCAV_analysis/elog_entries/ ("Two-bunch development 4_22-5_1 2026" PDF + HTML/images; the E300_DAQ / E331_DAQ logbook notes moved there from XTCAV_analysis/).
+
+## 11-04 elog review (Ryan: examine the two-bunch characterization elogs, have a reviewer check, then draft a new-campaign proposal)
+- Sources: XTCAV_analysis/elog_entries/ "Two-bunch development 4_22-5_1 2026" (54 pp, ends on the E331 day), "2-bunch - spring 2026" (85 pp, 4/09-4/17, covers the E300 shift), "2bunch slice param strength scans.xlsx", E300_DAQ / E331_DAQ; F2_live_model (SLAC FACET2E live model code). Draft + addenda: scratchpad elog_review/draft_comparison.md; review round 1: elog_review/review.md.
+- Main corrected findings (details in docs/stageF_proposal.md section 2):
+  - "separation [ps]" labels are the drive Schottky extinction phase with the witness re-zeroed at 0 (E300 "13 ps" at PSDL 123; E331 "8.8 / 7.9 / 10.3"), not delays; extinction differences scatter +-2.5 deg at fixed PSDL.
+  - TCAV0 (bunch frame, daily cal): E331 PSDL 126.2 6.6-6.7 ps (+90), model 8.8 ps beam 7.32 ps peak-to-peak -> TCAV0-matched cathode delay ~8.0-8.4 ps; golden 9 ps consistent with the 1.6 nC config (+-5 %).
+  - injector bunch lengths (fit width vs fit width): E331 W x1.24 / D x1.33, 1.6 nC W x1.05-1.11 / D x1.20-1.23; real charge scaling 3x the model's; CNF sigma_t box +-2 %.
+  - gun split W 0.27-0.28 (3:1 setting) vs model 0.25; screen 0.33-0.36 in both sessions (excess unexplained, not BC11).
+  - D-W energy at BC11 measured +8..+14 MeV (abs(R56) ~45 mm -> 1.1-1.9 mm vs 2.1 mm injector separation); model never computed: top-ranked lever.
+  - gun launch phase: witness at +20 deg Schottky vs model ~29 deg (convention unverified).
+  - L2_PHASE.MKB moves LI12-14 SBSTs only (DAQ); K11_4..8 fixed, S2E moves all of L2 with one phase; live model zeroes K11_3, K14_7, K15_2, K19_7/8 (S2E does not).
+  - BC11 BLEN held per run while L1 PACT moves 0.5-1.6 deg (feedback on); E300 runs all end on the drive BC14 peak.
+  - E331 XTCAV cal 1035 from one printout (other refs ~1150-1200); +-90 asymmetry sign differs between the elog days (-90 larger) and E331 pairs (+90 larger in 5/6).
+  - live model confirms Q0D <- LGPS 3141 / Q2D <- 3091 (v2 swap) and Q2FF <- 1910.
