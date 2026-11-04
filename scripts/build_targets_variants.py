@@ -9,6 +9,11 @@ row-distortion correction applied to the real frames (E300_15673 by default;
             over ±2 steps exactly like the off targets (1-5 clean shots per step
             otherwise), global clean average as the fallback
   none      no row correction at all (for the 'neither side' arm)
+  matched   (Stage E, with --row-ref-from) the reference dataset's per-step clean references,
+            each step of the run matched to the reference step at the same scan distance from
+            the BC14 BLEN plateau centre (the compression point drifts ~1 deg per run; Ryan 11-03,
+            for the E331 runs at 16035's L1 / PSDL setpoint), within MATCH_TOL_DEG, else the
+            pooled reference. On the reference dataset itself = its own per-step references.
 
 Everything else is build_targets verbatim. CPU, slac-rl:
 
@@ -31,6 +36,29 @@ sys.path.insert(0, str(REPO / "src"))
 from xtcav_gpsr_tuning import targets_real as tr  # noqa: E402
 
 OUT = REPO / "results" / "stageD2" / "15673"
+S2R = Path("/home/rwu4/photoinjector-rl/XTCAV_analysis/sim2real/results/tier1_sim_scans")
+MATCH_TOL_DEG = 0.5
+
+
+def bc14_centre(ds):
+    """(BC14 BLEN plateau centre [scan deg], scan values) of a dataset (stageE_windows.bc14_centre)."""
+    m = json.loads((S2R / ds / "machine_config.json").read_text())
+    sv, b = np.asarray(m["L2_scan_vals_deg"], float), np.asarray(m["bc14_blen_per_step"], float)
+    return float(np.mean(sv[b >= 0.97 * np.nanmax(b)])), sv
+
+
+def matched_refs(refs_r, ref_ds, run_ds):
+    """{run step (1-based): reference step's refs} matched by scan distance from the BC14 centre."""
+    c_r, sv_r = bc14_centre(ref_ds)
+    c, sv = bc14_centre(run_ds)
+    out = {None: refs_r[None]}
+    for s in range(1, len(sv) + 1):
+        want = c_r + (sv[s - 1] - c)
+        j = int(np.argmin(np.abs(sv_r - want))) + 1
+        if abs(sv_r[j - 1] - want) <= MATCH_TOL_DEG and j in refs_r:
+            out[s] = refs_r[j]
+    print(f"matched row references: {len(out) - 1} of {len(sv)} steps of {run_ds} to {ref_ds} steps", flush=True)
+    return out
 
 
 def clean_refs(a, cls, steps_per_shot, pool=2, off_amp_max=1.0):
@@ -57,7 +85,7 @@ def clean_refs(a, cls, steps_per_shot, pool=2, off_amp_max=1.0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", choices=["clean", "none"], required=True)
+    ap.add_argument("--variant", choices=["clean", "none", "matched"], required=True)
     ap.add_argument("--dataset", default="E300_15673")
     ap.add_argument("--settle-s", type=float, default=0.0,
                     help="also drop on-shots less than this many seconds after the TCAV phase slew")
@@ -73,7 +101,11 @@ def main():
     ext = None
     if args.row_ref_from:
         _, cls_r, sps_r, a_r, _ = orig(args.row_ref_from)
-        ext = {None: clean_refs(a_r, cls_r, sps_r)[None]}
+        refs_r = clean_refs(a_r, cls_r, sps_r)
+        ext = (matched_refs(refs_r, args.row_ref_from, args.dataset) if args.variant == "matched"
+               else {None: refs_r[None]})
+    elif args.variant == "matched":
+        raise SystemExit("--variant matched needs --row-ref-from")
 
     def patched(name):
         ds, cls, sps, a, refs = orig(name)

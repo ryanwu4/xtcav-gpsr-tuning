@@ -8,8 +8,11 @@ row-distortion reference, the same preprocessing), then twobunch_s2e_rl.xtcav_me
 energy_gated_image_features, the shared function the S2E side uses, with the logbook streak
 calibration (14.19 um/um). Only the run's own TCAV sign exists.
 
-  PYTHONPATH=$PWD/src ~/miniconda3/envs/slac-rl/bin/python scripts/stageE_real_features.py E331_16021 ...
+  PYTHONPATH=$PWD/src ~/miniconda3/envs/slac-rl/bin/python scripts/stageE_real_features.py [--rowref2] E331_16021 ...
 -> XTCAV_analysis/sim2real/results/tier0_real_features/E331_<run>/{features.npz, summary.json}
+   --rowref2 (Ryan 11-03): the fit targets' row convention instead of the pooled 16035 reference: step-matched
+   16035 references for the runs at its setpoint (run_stageE_fit.E331_ROWREF_MATCHED), none for the others;
+   -> features_rowref2.npz, summary_rowref2.json
 """
 
 import json
@@ -22,7 +25,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(REPO / "scripts"))
 sys.path.insert(0, "/home/rwu4/photoinjector-rl/twobunch-s2e-rl/src")
-from build_targets_variants import clean_refs  # noqa: E402
+from build_targets_variants import clean_refs, matched_refs  # noqa: E402
 from twobunch_s2e_rl.xtcav_metrics import energy_gated_image_features  # noqa: E402
 from xtcav_gpsr_tuning import targets_real as T  # noqa: E402
 
@@ -31,10 +34,17 @@ CAL_SCALED = 14.19          # um on screen per um of bunch, E331 logbook 2026-05
 ROW_REF = "E331_16035"
 
 
+MATCHED = ("E331_16021", "E331_16022")      # run_stageE_fit.E331_ROWREF_MATCHED (streaked runs)
+
+
 def main():
+    v2 = "--rowref2" in sys.argv[1:]
+    names = [n for n in sys.argv[1:] if not n.startswith("--")]
     _, cls_r, sps_r, a_r, _ = T.load_dataset(ROW_REF)
-    refs = {None: clean_refs(a_r, cls_r, sps_r)[None]}
-    for name in sys.argv[1:]:
+    refs_r = clean_refs(a_r, cls_r, sps_r)
+    for name in names:
+        refs = ((matched_refs(refs_r, ROW_REF, name) if name in MATCHED else {}) if v2
+                else {None: refs_r[None]})
         ds, cls, steps, a, _ = T.load_dataset(name)
         scan_vals = np.asarray(ds.params["scanVals"], float)
         on = sorted([(int(i), 1.0) for i in cls["ix_plus"]] + [(int(i), -1.0) for i in cls["ix_neg"]])
@@ -45,7 +55,7 @@ def main():
             st = int(steps[i])
             F["step"][k], F["streak_sign"][k] = st, sgn
             F["scan_val"][k] = scan_vals[st - 1] if 1 <= st <= len(scan_vals) else np.nan
-            f = T.processed_frame(a, i, refs, st)
+            f = T.processed_frame(a, i, refs, st)          # refs {} = no row correction
             F["counts"][k] = f.sum()
             if f.sum() <= 0:
                 continue
@@ -63,10 +73,12 @@ def main():
             F[k][dead] = np.nan
         out = OUT / name
         out.mkdir(parents=True, exist_ok=True)
-        np.savez_compressed(out / "features.npz", **F)
-        (out / "summary.json").write_text(json.dumps({
+        sfx = "_rowref2" if v2 else ""
+        np.savez_compressed(out / f"features{sfx}.npz", **F)
+        (out / f"summary{sfx}.json").write_text(json.dumps({
             "dataset": name, "scan": {"vals": scan_vals.tolist()}, "cal_scaled": CAL_SCALED,
-            "cal_source": "E331 logbook 05-01 07:52 (1035 um/deg)", "row_ref": ROW_REF,
+            "cal_source": "E331 logbook 05-01 07:52 (1035 um/deg)",
+            "row_ref": (f"{ROW_REF} step-matched" if name in MATCHED else "none") if v2 else ROW_REF,
             "hand_crop": list(a._hand_crop), "n_on": len(on), "n_dead": int(dead.sum())}, indent=1))
         med = [np.nanmedian(F["eg_sep_median_um"][F["step"] == s]) for s in range(1, len(scan_vals) + 1)]
         print(f"{name}: {len(on)} on-shots, {int(dead.sum())} dead; per-step median separation "

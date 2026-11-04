@@ -364,7 +364,8 @@ class ForwardModel(torch.nn.Module):
                  scan_deg: torch.Tensor | None = None, l2_gain_sigma: float = 0.25,
                  fit_blur: bool = False, blur_prior_px: float = 5.0,
                  run_idx: torch.Tensor | None = None, run_gain: bool = False,
-                 beam_frame: bool = False, frame_pad_px: tuple = (100, 40)):
+                 beam_frame: bool = False, frame_pad_px: tuple = (100, 40),
+                 row_center_rows: torch.Tensor | None = None):
         """Stage-D extensions (all default-off, Stage-C behavior unchanged):
         image_anchor — render anchor='none' then COM-center the IMAGE (the shared
           Stage-D anchor op; particle-space anchors don't exist on the real side);
@@ -408,7 +409,9 @@ class ForwardModel(torch.nn.Module):
           window is the analysis grid on the screen axis, and an off-axis model beam loses charge
           off its edge before the anchor (E331: 35-50 %, results/stageE/diag/clip_*).
           frame_pad_px (100, 40) -> 500 x 240 px: +35 % time per row at 8-row chunks vs the
-          axis render at 12 (scripts/stageE_frame_timing.py; (150, 80) does not fit 12-row chunks)."""
+          axis render at 12 (scripts/stageE_frame_timing.py; (150, 80) does not fit 12-row chunks).
+        row_center_rows — (B,) bool: with row_center, apply the row correction only on these base rows
+          (E331: only runs with a step-matched TCAV-off reference on the real side; Ryan 11-03)."""
         super().__init__()
         self.s = setup
         self.register_buffer("base", base_knobs_norm.to(setup.device))  # (B,n_knob)
@@ -419,6 +422,10 @@ class ForwardModel(torch.nn.Module):
         self.phi_ensemble = phi_ensemble
         self.row_center = row_center
         self.beam_frame = bool(beam_frame)
+        if row_center_rows is not None:
+            row_center_rows = torch.as_tensor(row_center_rows, dtype=torch.bool, device=setup.device)
+            assert row_center_rows.shape == (base_knobs_norm.shape[0],), "one flag per base row"
+        self.row_center_rows = row_center_rows
         if self.beam_frame:
             g = setup.grid
             self._frame_grid = ScreenGrid(pixel_m=g.pixel_m, nx=g.nx + 2 * int(frame_pad_px[0]),
@@ -761,6 +768,18 @@ class ForwardModel(torch.nn.Module):
             img = img[..., r0:r0 + g.ny, c0:c0 + g.nx]
         return img / img.sum(dim=(-2, -1), keepdim=True).clamp_min(1e-30)
 
+    def _row_shifts(self, off: torch.Tensor, rows: list | None) -> torch.Tensor:
+        """off_row_shifts on the rows that carry the row correction (all without row_center_rows);
+        zero shift on the others."""
+        if self.row_center_rows is None:
+            return off_row_shifts(off)
+        m = self.row_center_rows if rows is None else self.row_center_rows[rows]
+        out = off.new_zeros(off.shape[:-1])
+        if bool(m.any()):
+            idx = torch.nonzero(m).squeeze(-1)
+            out = out.index_copy(0, idx, off_row_shifts(off[idx]))
+        return out
+
     def forward(self, rows: list | None = None) -> tuple[torch.Tensor, torch.Tensor]:
         """rows: optional step-row indices into base — used by run_fit_chunked
         to bound the autograd graph (66-image full-batch OOMs at 80 GB)."""
@@ -769,7 +788,7 @@ class ForwardModel(torch.nn.Module):
             knobs = knobs[rows]
         beam, qd, qw = self._beam(knobs, rows)
         xy0 = self._frame_xy0(beam, qd, qw)
-        shifts = (off_row_shifts(self._render(beam, qd, qw, 0.0, 0.0, xy0))
+        shifts = (self._row_shifts(self._render(beam, qd, qw, 0.0, 0.0, xy0), rows)
                   if self.row_center else None)
         phis = self.phi_ensemble if self.phi_ensemble else [self.phi * 360.0]
         images, splits = [], []
@@ -806,7 +825,7 @@ class ForwardModel(torch.nn.Module):
         raw = [self._render(beam, qd, qw, sign, self.phi * 360.0, xy0)
                for sign in (+1.0, -1.0, 0.0)]
         if self.row_center:
-            shifts = off_row_shifts(raw[2])
+            shifts = self._row_shifts(raw[2], rows)
             raw = [shift_rows(r, shifts) for r in raw]
         outs = [self._anchor(self._blur(r, sign)) for r, sign in zip(raw, (1.0, -1.0, 0.0))]
         # same-estimator, sign-dependent split (audit #5)
@@ -823,7 +842,7 @@ class ForwardModel(torch.nn.Module):
         beam, qd, qw = self._beam(knobs, rows)
         img = self._render(beam, qd, qw, 0.0, self.phi * 360.0)
         if self.row_center:
-            img = shift_rows(img, off_row_shifts(img))
+            img = shift_rows(img, self._row_shifts(img, rows))
         return self._anchor(self._blur(img, 0.0))
 
 

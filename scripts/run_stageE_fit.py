@@ -58,6 +58,13 @@ N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 BEAM_FRAME = False                # --beam-frame: render window centred on the beam (ForwardModel.beam_frame, 11-03)
 L1_SESSION_SIGMA = {"E331": 5.0}
+# E331 treatment after the 11-03 audit (Ryan 11-03; docs/stageE_log.md 15:50):
+#  - row correction only where the real side has a step-matched TCAV-off reference: the runs at 16035's
+#    L1 / PSDL setpoint and 16035 itself (targets variant 'matched'); all other runs neither side ('none');
+#  - L2 scan gain pivots at each run's BC14 centre, so a gain no longer moves the BC14 anchor;
+#  - energy-axis scale nu_y: own, looser prior (the B5D36 setting is not logged for E331).
+E331_ROWREF_MATCHED = ("16021", "16022", "16035")
+NU_Y_SIGMA = {"E331": 0.10}
 # Target orientation per session (flip rows, swap signs). E300 = the D2 winner. E331: the streak direction at a
 # given TCAV phase label is REVERSED vs E300 (shot-jitter centroid slope at +90 deg: E300 -1016..-1098 um/deg,
 # E331 +925..+1147) while both model segments streak the same way (signed R15 +14.7 / +12.4), so the E331
@@ -79,20 +86,27 @@ def e300_runs(targets_tag="_streak0.6", windows="step_selection.json"):
     return runs
 
 
+def _e331_targets(run):
+    v = "matched" if run in E331_ROWREF_MATCHED else "none"
+    return f"results/stageE/{run}/targets_rowref_{v}_streak0.6.npz", run in E331_ROWREF_MATCHED
+
+
 def e331_runs():
     sel = json.loads((OUT / "step_selection.json").read_text())
     runs = []
     for ds, r in sel.items():
         mc = json.loads(Path(MC.format(ds)).read_text())
-        runs.append({"run": ds[5:], "dataset": ds, "l2_ref": r["l2ref_real_deg"],
-                     "targets": f"results/stageE/{ds[5:]}/targets_rowref_clean_streak0.6.npz",
+        tg, rc = _e331_targets(ds[5:])
+        runs.append({"run": ds[5:], "dataset": ds, "l2_ref": r["l2ref_real_deg"], "targets": tg, "row_center": rc,
+                     "pivot_scan_deg": r["bc14_centre_scan"],
                      "window": r["kept_steps"], "heldout": r.get("heldout_steps", []),
                      "separation_ps": mc["laser_separation_ps"], "off_only": False})
     off = json.loads((OUT / "off_run_window.json").read_text()) if (OUT / "off_run_window.json").exists() else None
     if off:
         mc = json.loads(Path(MC.format("E331_16035")).read_text())
-        runs.append({"run": "16035", "dataset": "E331_16035", "l2_ref": off["l2_ref"],
-                     "targets": "results/stageE/16035/targets_rowref_clean_streak0.6.npz",
+        tg, rc = _e331_targets("16035")
+        runs.append({"run": "16035", "dataset": "E331_16035", "l2_ref": off["l2_ref"], "targets": tg, "row_center": rc,
+                     "pivot_scan_deg": off["bc14_centre_scan"],
                      "window": off["kept_steps"], "heldout": off.get("heldout_steps", []),
                      "separation_ps": mc["laser_separation_ps"], "off_only": True})
     return runs
@@ -109,7 +123,11 @@ def session_setup(setup, session):
         return setup
     mc = json.loads(Path(MC.format("E331_16021")).read_text())
     seg = copy.deepcopy(setup.segment)
-    quads = {k[:-2]: mc["quad_mappings"]["value_match"][k]["kG"] for k in SPECTROMETER}
+    vm = {k[:-2]: mc["quad_mappings"]["value_match"][k]["kG"] for k in SPECTROMETER}
+    # Q0D <- LGPS 3141, Q2D <- 3091: value_match has these two supplies swapped (degenerate in E300, both
+    # -115.82); at E331 06:40 only the swapped assignment images IPWS1 (logbook R12 = R34 = 0) and gives the
+    # measured TCAV-off image height (11-03 audit, docs/stageE_log.md 15:50)
+    quads = {"Q0D": vm["Q2D"], "Q1D": vm["Q1D"], "Q2D": vm["Q0D"]}
     set_quads_kG(seg, quads, float(setup.spec["meta"]["ref_energy_eV"]))
     return dataclasses.replace(setup, segment=seg, k1_pristine=None)
 
@@ -122,7 +140,7 @@ def session_voltage(cfg, setup_s, session):
 
 def build(session, runs, setup_s, cfg, mode, device):
     """Concatenated base rows, run index, scan offsets and oriented targets of one session."""
-    bases, ridx, scans, tg, meta = [], [], [], [], []
+    bases, ridx, scans, tg, meta, rc = [], [], [], [], [], []
     for j, r in enumerate(runs):
         mc = json.loads(Path(MC.format(r["dataset"])).read_text())
         cfg_r = {**cfg, "machine_config": MC.format(r["dataset"]),
@@ -145,7 +163,9 @@ def build(session, runs, setup_s, cfg, mode, device):
             t["floors"] = torch.full_like(t["floors"], float("nan"))      # no streaked targets
         bases.append(base[steps])
         ridx += [j] * len(steps)
-        scans.append(torch.tensor(mc["L2_scan_vals_deg"], dtype=torch.float64)[steps])
+        # gain pivot: L2 = ref + scan + shift + (g - 1) * (scan - pivot); pivot 0 (E300, D3) or the BC14 centre
+        scans.append(torch.tensor(mc["L2_scan_vals_deg"], dtype=torch.float64)[steps] - r.get("pivot_scan_deg", 0.0))
+        rc += [r.get("row_center", True)] * len(steps)
         tg.append({k: (v[:, steps] if v.dim() >= 2 and k in ("images", "splits", "floors") else
                        v[steps] if k in ("off", "off_floors") else v) for k, v in t.items()})
         meta += [{"session": session, "run": r["run"], "step": int(s),
@@ -153,7 +173,7 @@ def build(session, runs, setup_s, cfg, mode, device):
     tgt = {"images": torch.cat([t["images"] for t in tg], 1), "splits": torch.cat([t["splits"] for t in tg], 1),
            "floors": torch.cat([t["floors"] for t in tg], 1), "off": torch.cat([t["off"] for t in tg], 0),
            "mask": tg[0]["mask"], "off_floors": torch.cat([t["off_floors"] for t in tg], 0)}
-    return torch.cat(bases, 0), torch.tensor(ridx), torch.cat(scans), tgt, meta
+    return torch.cat(bases, 0), torch.tensor(ridx), torch.cat(scans), tgt, meta, torch.tensor(rc)
 
 
 def _cond_subset(setup_s, cfg_r, mc, r):
@@ -191,13 +211,14 @@ def make_models(sessions, variant, mode, device, seed=0):
     for sname in sessions:
         runs = SESSIONS[sname]()
         s_setup = session_setup(setup, sname)
-        base, ridx, scan, tgt, meta = build(sname, runs, s_setup, cfg, mode, device)
+        base, ridx, scan, tgt, meta, rc = build(sname, runs, s_setup, cfg, mode, device)
         s = subset_setup(s_setup, ALL31, cfg_d2)
         m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
                          l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
                          row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
-                         beam_frame=BEAM_FRAME).to(device)
+                         beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
+        m.session = sname
         if sname in L1_SESSION_SIGMA:
             m.attach_l1_session(L1_SESSION_SIGMA[sname])
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
@@ -290,7 +311,7 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
                 l.backward()
                 tot += float(l.detach())
         l_nuis = sum(_nuisance_prior(m, D3.L2_SIGMA_DEG, None, None, None, None, D3.L1_SIGMA_DEG) for m in models)
-        l_cal = sum(_nuisance_prior(m, 0.0, cfg.get("nu_y_prior_sigma"), None, None,
+        l_cal = sum(_nuisance_prior(m, 0.0, NU_Y_SIGMA.get(m.session, cfg.get("nu_y_prior_sigma")), None, None,
                                     cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
                                     D3.L1_SIGMA_DEG, latent=False) for k, m in enumerate(models))
         l_sess = sum(((m.l1_session_deg / m.l1_session_sigma) ** 2) for m in models
@@ -339,6 +360,9 @@ def summary(models, runs_of, metas):
             out[f"{meta[0]['session']}/{r['run']}"] = {
                 "l1_deg": float(mc["L1_anchor_deg"]) + float(m.l1_shift_deg[j]) + l1s, "l1_session_deg": l1s,
                 "l2_ref_deg": r["l2_ref"] + float(m.l2_shift_deg[j]), "l2_gain": g[j],
+                "pivot_scan_deg": r.get("pivot_scan_deg", 0.0),
+                "l2_at_pivot_deg": r["l2_ref"] + r.get("pivot_scan_deg", 0.0) + float(m.l2_shift_deg[j]),
+                "row_center": r.get("row_center", True),
                 "nu_y": float(torch.exp(m.log_nu_y)), "v_eff_V": float(m.v_nominal)}
     pulls = {}
     for m, meta in zip(models, metas):
@@ -396,7 +420,10 @@ def main():
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
            "n_particles": N_PARTICLES,
-           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME, "fits": [],
+           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME,
+           "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
+                    "gain_pivot": "BC14 centre", "nu_y_sigma": NU_Y_SIGMA, "windows": "BC14 feedback cut"},
+           "fits": [],
            "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
     best = None
     for s in range(args.seed0, args.seed0 + args.restarts):

@@ -96,3 +96,21 @@ def test_gaussian_blur_fft_identity_sum_and_width():
     v = torch.tensor(1.0, dtype=torch.float64, requires_grad=True)
     gaussian_blur_fft(img, v, v)[0, 30, 40].backward()
     assert v.grad is not None and float(v.grad) < 0                     # blurring lowers the peak
+
+
+def test_row_center_rows_mask():
+    """ForwardModel._row_shifts: the deployed row shifts on the flagged rows, zero on the others."""
+    from types import SimpleNamespace
+
+    from xtcav_gpsr_tuning.fit import ForwardModel, off_row_shifts
+    yy, xx = torch.meshgrid(torch.arange(160.0), torch.arange(300.0), indexing="ij")
+    off = torch.stack([torch.exp(-((xx - 150 - t * (yy - 80)) ** 2) / 200 - (yy - 80) ** 2 / 800)
+                       for t in (0.1, -0.2, 0.3)]).double()
+    off = off / off.sum(dim=(-2, -1), keepdim=True)
+    m = SimpleNamespace(row_center_rows=torch.tensor([True, False, True]))
+    got = ForwardModel._row_shifts(m, off, None)
+    ref = off_row_shifts(off[[0, 2]])
+    assert float(ref.abs().max()) > 1.0                         # the tilts give real shifts
+    assert torch.allclose(got[[0, 2]], ref) and float(got[1].abs().max()) == 0.0
+    got_rows = ForwardModel._row_shifts(m, off[[1, 2]], [1, 2])
+    assert float(got_rows[0].abs().max()) == 0.0 and torch.allclose(got_rows[1], ref[1])

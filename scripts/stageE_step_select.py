@@ -54,15 +54,16 @@ def grow(order, passed):
     return [int(i) for i in order[:last + 1]]
 
 
-def select(ds, flip=False):
+def select(ds, flip=False, v2=False):
     mc = json.loads((S2R / "tier1_sim_scans" / ds / "machine_config.json").read_text())
     sign = {"+90": 1.0, "-90": -1.0}[mc["xtcav_sign"]]
     l2ref = L2REF[ds]
-    R = np.load(S2R / "tier0_real_features" / ds / "features.npz")
+    R = np.load(S2R / "tier0_real_features" / ds / ("features_rowref2.npz" if v2 else "features.npz"))
     sv = np.asarray(mc["L2_scan_vals_deg"], float)
     n = len(sv)
     rp, rlo, rhi = per_step(R["eg_sep_median_um"], R["step"], R["streak_sign"], n, sign)
-    run_dir = S2R / "tier1_sim_scans" / ds / (f"l2ref{l2ref:+.2f}_e331beam" + ("_flipsign" if flip else ""))
+    run_dir = S2R / "tier1_sim_scans" / ds / (f"l2ref{l2ref:+.2f}_e331beam" + ("_flipsign" if flip else "")
+                                              + ("_specswap" if v2 else ""))
     S = np.load(run_dir / "features.npz")
     sel = S["streak_sign"] == (-sign if flip else sign)
     o = np.argsort(S["scan_val"][sel])
@@ -123,12 +124,15 @@ def main():
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--flip-sign", action="store_true")
+    ap.add_argument("--v2", action="store_true", help="11-03 audit fixes: S2E with the swapped Q0D / Q2D supplies "
+                    "(stageE_s2e_scan.py --spectrometer-swap) vs real features with the fit targets' row convention "
+                    "(stageE_real_features.py --rowref2)")
     args = ap.parse_args()
-    tag = "_s2e_flipsign" if args.flip_sign else "_s2e_labelsign"
+    tag = ("_s2e_flipsign" if args.flip_sign else "_s2e_labelsign") + ("_v2" if args.v2 else "")
     res = {}
     for ds in STREAKED:
         try:
-            res[ds] = select(ds, args.flip_sign)
+            res[ds] = select(ds, args.flip_sign, args.v2)
         except FileNotFoundError as e:
             print(f"{ds}: missing {e.filename}")
             continue
