@@ -161,6 +161,7 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--freeze", nargs="*", default=[], help="fit knobs held at their start value (e.g. distgen:total_charge:value)")
+    ap.add_argument("--l1-session", type=float, default=None, help="hold the E331 L1 session offset at this value [deg]")
     args = ap.parse_args()
     E.MODEL, E.BEAM_FRAME, E.N_PARTICLES = "cnf_wide2", True, args.n_particles
     torch.manual_seed(0)
@@ -183,6 +184,10 @@ def main():
         hold = torch.tensor([k not in args.freeze for k in m.s.fit_knobs], dtype=m.delta_raw.dtype)
         assert int((hold == 0).sum()) == len(args.freeze), args.freeze
         m.delta_raw.register_hook(lambda g: g * hold)
+    if args.l1_session is not None:
+        with torch.no_grad():
+            m.l1_session_deg.fill_(args.l1_session)
+        m.l1_session_deg.requires_grad_(False)
     meas = measured([r for r in runs if r["run"] != "16035"])
     ev0 = evaluate(m, t, meta, meas, args.chunk)
     params = [p for p in m.parameters() if p.requires_grad]
@@ -235,7 +240,7 @@ def main():
                                  "meas_mean_um": float(meas[q["run"]]["mean"][q["step"]])})
     del sub_meta
     summary = E.summary(models, runs_of, metas)
-    res = {"tag": args.tag, "arm": args.arm, "init": args.init, "freeze": args.freeze, "iters": args.iters,
+    res = {"tag": args.tag, "arm": args.arm, "init": args.init, "freeze": args.freeze, "l1_session_fixed": args.l1_session, "iters": args.iters,
            "n_particles": args.n_particles,
            "rel_tol": REL_TOL, "abs_tol_um": ABS_TOL_UM, "hist": hist, "minutes": (time.time() - t0) / 60,
            "eval_init": ev0, "eval_fit": ev1, "full": full, "state": st, **summary}

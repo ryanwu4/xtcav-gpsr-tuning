@@ -59,6 +59,8 @@ def main():
     ap.add_argument("--spectrometer-swap", action="store_true",
                     help="Q0D <- LGPS 3141, Q2D <- 3091 (11-03 audit: value_match has the two supplies swapped, "
                          "degenerate in E300); tag gets _specswap")
+    ap.add_argument("--beam-tag", default="",
+                    help="injector beam variant, e.g. _df0.65 (stageE_injector_beams.py --drive-fraction); tag gets it")
     args = ap.parse_args()
 
     out_dir = OUT_ROOT / args.dataset
@@ -69,11 +71,11 @@ def main():
         mc = {**mc, "quad_mappings": {**mc["quad_mappings"],
                                       "specswap": {**vm, "Q0DkG": vm["Q2DkG"], "Q2DkG": vm["Q0DkG"]}}}
         qmap = "specswap"
-    beam = BEAMS / f"sep{mc['laser_separation_ps']:g}ps" / "beam_L0AFEND.h5"
+    beam = BEAMS / f"sep{mc['laser_separation_ps']:g}ps{args.beam_tag}" / "beam_L0AFEND.h5"
     sign = {"+90": 1.0, "-90": -1.0, "off": 0.0}[str(mc["xtcav_sign"])] * (-1.0 if args.flip_sign else 1.0)
     tag = args.outtag or (f"probe_l1{args.l1_abs if args.l1_abs is not None else mc['L1_anchor_deg']:+.2f}"
                           if args.probe else f"l2ref{args.l2ref:+.2f}_e331beam") + ("_flipsign" if args.flip_sign and not args.outtag else "") \
-        + ("_specswap" if args.spectrometer_swap and not args.outtag else "")
+        + ("_specswap" if args.spectrometer_swap and not args.outtag else "") + (args.beam_tag if not args.outtag else "")
     run_dir = out_dir / tag
     scratch = run_dir / "scratch"
     scratch.mkdir(parents=True, exist_ok=True)
