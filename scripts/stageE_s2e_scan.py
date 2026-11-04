@@ -40,6 +40,9 @@ from xtcav_dtotr_test import CHECKPOINT, CONFIG_FILE, S2E_ROOT, phase_scan_calib
 from xtcav_sim_scan import (OUT_ROOT, image_features,  # noqa: E402
                             step_overrides, to_jsonable)
 from stageD3_blen_proxy import proxies  # noqa: E402
+from FACET2_S2E.simulators.bmad.lattice.linac import setLinacGradientAuto  # noqa: E402
+
+L2_PATTERNS = ["K11_4*", "K11_5*", "K11_6*", "K11_7*", "K11_8*", "K12_*", "K13_*", "K14_*"]
 
 REPO = Path(__file__).resolve().parents[1]
 BEAMS = REPO / "results" / "stageE" / "injector"
@@ -61,6 +64,13 @@ def main():
                          "degenerate in E300); tag gets _specswap")
     ap.add_argument("--beam-tag", default="",
                     help="injector beam variant, e.g. _df0.65 (stageE_injector_beams.py --drive-fraction); tag gets it")
+    ap.add_argument("--beam", default=None, help="L0AFEND beam file (overrides the PSDL-selected one; Stage F)")
+    ap.add_argument("--topology", choices=["single", "split"], default="single",
+                    help="split: K11_4..8 at --k11-phase, the scan on K12-K14 only, L2 gradient re-scaled (Stage F)")
+    ap.add_argument("--k11-phase", type=float, default=0.0)
+    ap.add_argument("--l0b", type=float, default=None, help="L0BPhaseSet override (DAQ: -13 in both sessions)")
+    ap.add_argument("--no-l1-ramp", action="store_true",
+                    help="hold L1 at the run anchor (the per-step PACT deltas follow the L2 scan, BC11 BLEN is held)")
     args = ap.parse_args()
 
     out_dir = OUT_ROOT / args.dataset
@@ -71,7 +81,7 @@ def main():
         mc = {**mc, "quad_mappings": {**mc["quad_mappings"],
                                       "specswap": {**vm, "Q0DkG": vm["Q2DkG"], "Q2DkG": vm["Q0DkG"]}}}
         qmap = "specswap"
-    beam = BEAMS / f"sep{mc['laser_separation_ps']:g}ps{args.beam_tag}" / "beam_L0AFEND.h5"
+    beam = Path(args.beam) if args.beam else BEAMS / f"sep{mc['laser_separation_ps']:g}ps{args.beam_tag}" / "beam_L0AFEND.h5"
     sign = {"+90": 1.0, "-90": -1.0, "off": 0.0}[str(mc["xtcav_sign"])] * (-1.0 if args.flip_sign else 1.0)
     tag = args.outtag or (f"probe_l1{args.l1_abs if args.l1_abs is not None else mc['L1_anchor_deg']:+.2f}"
                           if args.probe else f"l2ref{args.l2ref:+.2f}_e331beam") + ("_flipsign" if args.flip_sign and not args.outtag else "") \
@@ -88,7 +98,24 @@ def main():
     tao.cmd("reinit beam")
     pristine = run_dir / "input_L0AFEND.h5"
     shutil.copy(tao.activeFilePath, pristine)
-    res = {"dataset": args.dataset, "beam": str(beam), "nmacro": int(args.nmacro), "sign": sign, "steps": {}}
+    res = {"dataset": args.dataset, "beam": str(beam), "nmacro": int(args.nmacro), "sign": sign, "steps": {},
+           "topology": args.topology, "k11_phase": args.k11_phase, "l0b": args.l0b, "no_l1_ramp": args.no_l1_ramp}
+    l2_all = list(np.concatenate([tao.lat_list(q, "ele.name", flags="-no_slaves") for q in L2_PATTERNS]))
+    k11 = [e for e in l2_all if e.startswith("K11_")]
+
+    def stage_f(cfg):
+        if args.no_l1_ramp:
+            cfg["L1PhaseSet"] = float(mc["L1_anchor_deg"]) if args.l1_abs is None else args.l1_abs
+        if args.l0b is not None:
+            cfg["L0BPhaseSet"] = float(args.l0b)
+        return cfg
+
+    def set_lattice(cfg):
+        qs.setLattice(tao, **cfg)
+        if args.topology == "split":
+            for e in k11:
+                tao.cmd(f"set ele {e} PHI0 = {args.k11_phase / 360.0}")
+            setLinacGradientAuto(tao, l2_all, cfg["L2EnergyOffset"] + 4.5e9 - 0.335e9)
     t_run = time.perf_counter()
 
     if args.probe:                                   # BC14 peak search, absolute L2
@@ -96,9 +123,9 @@ def main():
         res["probe"] = []
         for l2 in np.arange(lo, hi + 1e-9, st):
             shutil.copy(pristine, tao.activeFilePath)
-            cfg = step_overrides(mc, base, 1, 0.0, qmap, l1_abs=args.l1_abs)
+            cfg = stage_f(step_overrides(mc, base, 1, 0.0, qmap, l1_abs=args.l1_abs))
             cfg["L2PhaseSet"] = float(l2)
-            qs.setLattice(tao, **cfg)
+            set_lattice(cfg)
             qs.trackBeam(tao, str(S2E_ROOT), trackEnd="ENDBC14_2", **cfg)
             row = {"L1PhaseSet": cfg["L1PhaseSet"], "L2PhaseSet": float(l2),
                    "ENDBC14_2": proxies(qs.getBeamAtElement(tao, "ENDBC14_2"))}
@@ -118,14 +145,18 @@ def main():
     V, cal_scaled, rows = mc["xtcav_voltage_V"], None, []
     for i, step in enumerate(step_ids):
         shutil.copy(pristine, tao.activeFilePath)
-        cfg = step_overrides(mc_ext, base, i + 1, args.l2ref, qmap)
+        cfg = stage_f(step_overrides(mc_ext, base, i + 1, args.l2ref, qmap))
         t0 = time.perf_counter()
-        qs.setLattice(tao, **cfg)
+        set_lattice(cfg)
         set_xtcav(tao, 0.0, 0.0)
         qs.trackBeam(tao, str(S2E_ROOT), trackEnd="DTOTR", **cfg)
         sres = {"config": {k: cfg[k] for k in ("L1PhaseSet", "L2PhaseSet")}, "scan_val": scan[i],
                 "t_full_track_s": time.perf_counter() - t0,
                 "ENDBC14_2": proxies(qs.getBeamAtElement(tao, "ENDBC14_2"))}
+        P14 = qs.getBeamAtElement(tao, "ENDBC14_2")
+        if len(np.unique(P14.weight)) > 1:
+            dmask = P14.weight == P14.weight.max()
+            sres["ENDBC14_2_drive"], sres["ENDBC14_2_witness"] = proxies(P14[dmask]), proxies(P14[~dmask])
         P_off = qs.getBeamAtElement(tao, "DTOTR")
         sres["n_live_off"] = int(len(P_off.x))
         sres["off_sigma_x_um"] = 1e6 * qs.smallestIntervalImpliedSigma(P_off.x)
