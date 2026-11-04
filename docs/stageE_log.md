@@ -242,3 +242,9 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Per-run fit TV E300 median 0.818 (0.707-0.878; A_v2 0.819), E331 0.722 (0.603-0.901; A_v2 1.070); E331 separation ratio 1.05.
   - Max pull 2.35 sigma (Q5FF; A_v2 8.9 sigma on the delay). E331 L2 session +5.10, L1 -2.28, TCAV voltage -34 %.
   - The shared state still costs E300 ~0.1 in TV vs B (0.818 vs 0.712), the same gap as in v2: present independently of the E331 basin, so it reads as a genuine day-to-day state difference (the two days' sextupoles / FF are known to differ).
+- 11-04 ~14:25 bounded streak (E331_F3b_vb10: TCAV voltage hard-bounded to +-10 %, tanh; otherwise E331_F3b): img 0.307 (unbounded 0.285, v2 0.433).
+  - Per-run fit TV median 0.751 (0.642-0.961; unbounded 0.684, v2 1.044), held-out 0.816 (0.738 / 1.154), separation ratio 1.02 (0.75-1.74).
+  - Voltage -7.8 % (near the bound); L2 session +5.38, L1 -1.72.
+  - Pulls: Q3FF -3.2, delay -2.85, drive_fraction -2.05, S2EL -1.79 sigma: without the streak lever the fit shortens the cathode delay, the direction of the old S2E's ~1.3x separation excess left after the anchor shift.
+  - Runs that pay for the bound: 16029 0.76 -> 0.92, 16028 0.62 -> 0.76, 16034 0.86 -> 0.96 (the most negative L1 / the last PSDL).
+  - About 80 % of the image-loss improvement survives with a physical streak scale: the anchor offset + session priors carry the fix, not the streak. The Stage F surrogate (its S2E matches with ratio ~1.0 after the anchor) should need neither the streak nor the delay pull.
