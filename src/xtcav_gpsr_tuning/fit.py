@@ -349,6 +349,35 @@ def off_row_shifts(off_imgs: torch.Tensor) -> torch.Tensor:
 LATENT_MODES = (None, "mean", "shared", "shared_resid")
 
 
+def energy_gated_separation(x, y, q, nd, smooth_px, pixel_m, cal_scaled):
+    """Per row, the drive-witness separation [bunch um] as the measured feature defines it
+    (twobunch_s2e_rl.xtcav_metrics.energy_gated_image_features, mean version), from tracked particles
+    x, y [m] (y on the image's energy axis) with charges q, drive = the first nd columns: split the
+    energy projection (1-px bins, Gaussian smoothing smooth_px) at its minimum between the two most
+    prominent peaks (detached), separation = |difference of the two bands' charge-weighted mean x| /
+    cal_scaled. Rows without two peaks fall back to the drive-witness centroid difference.
+    Returns (sep (B,), split_ok (B,) bool)."""
+    from scipy import ndimage, signal
+    z = x / cal_scaled * 1e6
+    ypx = (y / pixel_m).detach().cpu().numpy()
+    qn = q.detach().cpu().numpy()
+    seps, ok = [], []
+    for j in range(x.shape[0]):
+        zd = (z[j, :nd] * q[j, :nd]).sum() / q[j, :nd].sum()
+        zw = (z[j, nd:] * q[j, nd:]).sum() / q[j, nd:].sum()
+        edges = np.arange(np.floor(ypx[j].min()) - 10, np.ceil(ypx[j].max()) + 11)
+        h = ndimage.gaussian_filter(np.histogram(ypx[j], bins=edges, weights=qn[j])[0], sigma=smooth_px)
+        pks = signal.find_peaks(h)[0]
+        if len(pks) < 2:
+            seps.append((zw - zd).abs()), ok.append(False)
+            continue
+        a, b = np.sort(pks[np.argsort(signal.peak_prominences(h, pks)[0])[::-1][:2]])
+        lo = torch.as_tensor(ypx[j] < edges[a + int(np.argmin(h[a:b + 1]))] + 0.5, device=x.device)
+        ql, qh = q[j] * lo, q[j] * ~lo
+        seps.append(((z[j] * qh).sum() / qh.sum() - (z[j] * ql).sum() / ql.sum()).abs()), ok.append(True)
+    return torch.stack(seps), torch.tensor(ok)
+
+
 class ForwardModel(torch.nn.Module):
     """δ, δ_tr, V_eff, ν_y → stack of (steps × signs) unit-sum images + charge split."""
 
@@ -719,11 +748,11 @@ class ForwardModel(torch.nn.Module):
         q = torch.cat([qd, qw], dim=1)
         return _weighted_mean(out.x, q).detach(), _weighted_mean(out.y, q).detach()
 
-    def _render(self, beam, qd, qw, sign: float, phi_deg: float, xy0=None) -> torch.Tensor:
-        """Track at TDC sign×V, phase phi_deg; render (B, ny, nx) un-anchored when
-        image_anchor (anchoring is applied after any row correction). With beam_frame
-        the larger frame is centred on xy0 (_frame_xy0; None = this image's own centroid)."""
-        out = self._track(beam, sign, phi_deg)
+    def _render(self, beam, qd, qw, sign: float, phi_deg: float, xy0=None, out=None) -> torch.Tensor:
+        """Track at TDC sign×V, phase phi_deg (or take the tracked beam out); render (B, ny, nx)
+        un-anchored when image_anchor (anchoring is applied after any row correction). With
+        beam_frame the larger frame is centred on xy0 (_frame_xy0; None = this image's own centroid)."""
+        out = self._track(beam, sign, phi_deg) if out is None else out
         x, y, grid = out.x, out.y, self.s.grid
         if self.beam_frame:
             if xy0 is None:
@@ -810,26 +839,38 @@ class ForwardModel(torch.nn.Module):
             splits.append(image_zlobe_split(img_mean))
         return torch.stack(images), torch.stack(splits)  # (2,B,ny,nx), (2,B)
 
-    def forward_full(self, rows: list | None = None):
+    def forward_full(self, rows: list | None = None, sep_cal_scaled: float | None = None):
         """Streaked (both signs) AND TCAV-off images from ONE flow sample —
         the off channel shares this chunk's conditioning rows (base_off must
         equal base), so resampling the flow for it (forward_off) doubles the
         dominant cost for nothing. Returns (imgs (2,B,ny,nx), splits (2,B),
-        off (B,ny,nx))."""
+        off (B,ny,nx)); with sep_cal_scaled [screen um per bunch um] also the
+        streaked images' energy-gated drive-witness separation (2,B) [bunch um]
+        (energy_gated_separation, smoothing 2 px plus the fitted energy blur)."""
         assert self.base_off is not None
         knobs = self.knobs()
         if rows is not None:
             knobs = knobs[rows]
         beam, qd, qw = self._beam(knobs, rows)
         xy0 = self._frame_xy0(beam, qd, qw)
-        raw = [self._render(beam, qd, qw, sign, self.phi * 360.0, xy0)
-               for sign in (+1.0, -1.0, 0.0)]
+        tracked = [self._track(beam, sign, self.phi * 360.0) for sign in (+1.0, -1.0, 0.0)]
+        raw = [self._render(beam, qd, qw, sign, self.phi * 360.0, xy0, out=o)
+               for sign, o in zip((+1.0, -1.0, 0.0), tracked)]
+        sep = None
+        if sep_cal_scaled is not None:
+            sm = float(np.hypot(2.0, float(self.blur_sigma_px()[0, 0]) if self.fit_blur else 0.0))
+            q = torch.cat([qd, qw], dim=1)
+            sep = torch.stack([energy_gated_separation(o.x, o.y * torch.exp(self.log_nu_y), q, self.n, sm,
+                                                       self.s.grid.pixel_m, sep_cal_scaled)[0]
+                               for o in tracked[:2]])
         if self.row_center:
             shifts = self._row_shifts(raw[2], rows)
             raw = [shift_rows(r, shifts) for r in raw]
         outs = [self._anchor(self._blur(r, sign)) for r, sign in zip(raw, (1.0, -1.0, 0.0))]
         # same-estimator, sign-dependent split (audit #5)
         splits = torch.stack([image_zlobe_split(outs[0]), image_zlobe_split(outs[1])])
+        if sep is not None:
+            return torch.stack(outs[:2]), splits, outs[2], sep
         return (torch.stack(outs[:2]), splits, outs[2])
 
     def forward_off(self, rows: list | None = None) -> torch.Tensor:

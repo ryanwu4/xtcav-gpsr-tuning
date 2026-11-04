@@ -65,6 +65,12 @@ L1_SESSION_SIGMA = {"E331": 5.0}
 #  - energy-axis scale nu_y: own, looser prior (the B5D36 setting is not logged for E331).
 E331_ROWREF_MATCHED = ("16021", "16022", "16035")
 NU_Y_SIGMA = {"E331": 0.10}
+# Drive-witness separation term (Ryan 11-03, after the E331_v2 "witness out of view" result): per streaked
+# E331 row, ((s_model - s_meas) / (SEP_REL * s_meas + SEP_ABS_UM))^2 times W_SEP (--w-sep; 0 = off).
+# s = the energy-gated separation (fit.energy_gated_separation; measured: per-step mean of eg_sep_mean_um,
+# features_rowref2.npz, the targets' row convention). E300: no separation targets.
+W_SEP, SEP_REL, SEP_ABS_UM = 0.0, 0.10, 10.0
+SEP_FEATURES = "/home/rwu4/photoinjector-rl/XTCAV_analysis/sim2real/results/tier0_real_features/{}/features_rowref2.npz"
 # Target orientation per session (flip rows, swap signs). E300 = the D2 winner. E331: the streak direction at a
 # given TCAV phase label is REVERSED vs E300 (shot-jitter centroid slope at +90 deg: E300 -1016..-1098 um/deg,
 # E331 +925..+1147) while both model segments streak the same way (signed R15 +14.7 / +12.4), so the E331
@@ -168,12 +174,32 @@ def build(session, runs, setup_s, cfg, mode, device):
         rc += [r.get("row_center", True)] * len(steps)
         tg.append({k: (v[:, steps] if v.dim() >= 2 and k in ("images", "splits", "floors") else
                        v[steps] if k in ("off", "off_floors") else v) for k, v in t.items()})
+        tg[-1]["sep"] = _sep_targets(session, r, mc, tg[-1]["images"], steps, device)
         meta += [{"session": session, "run": r["run"], "step": int(s),
                   "scan_deg": float(mc["L2_scan_vals_deg"][s])} for s in steps]
     tgt = {"images": torch.cat([t["images"] for t in tg], 1), "splits": torch.cat([t["splits"] for t in tg], 1),
            "floors": torch.cat([t["floors"] for t in tg], 1), "off": torch.cat([t["off"] for t in tg], 0),
-           "mask": tg[0]["mask"], "off_floors": torch.cat([t["off_floors"] for t in tg], 0)}
+           "mask": tg[0]["mask"], "off_floors": torch.cat([t["off_floors"] for t in tg], 0),
+           "sep": torch.cat([t["sep"] for t in tg], 1)}
     return torch.cat(bases, 0), torch.tensor(ridx), torch.cat(scans), tgt, meta, torch.tensor(rc)
+
+
+def _sep_targets(session, r, mc, images, steps, device):
+    """(2, steps) measured separation [bunch um] in the slot that has a streaked target; NaN elsewhere
+    (E300, 16035, steps without a valid energy split)."""
+    out = torch.full((2, len(steps)), float("nan"), dtype=torch.float64, device=device)
+    if session != "E331" or r["off_only"]:
+        return out
+    F = np.load(SEP_FEATURES.format(r["dataset"]))
+    sgn = {"+90": 1.0, "-90": -1.0}[mc["xtcav_sign"]]
+    for k, s in enumerate(steps):
+        v = F["eg_sep_mean_um"][(F["step"] == s + 1) & (F["streak_sign"] == sgn)]
+        v = v[np.isfinite(v)]
+        if len(v):
+            for slot in (0, 1):
+                if float(images[slot, k].sum()) > 0:
+                    out[slot, k] = float(v.mean())
+    return out
 
 
 def _cond_subset(setup_s, cfg_r, mc, r):
@@ -299,9 +325,18 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         for m, t, sel in zip(models, tgts, sels):
             for lo in range(0, len(sel), CHUNK):
                 rows = sel[lo:lo + CHUNK].tolist()
-                imgs, splits, off = m.forward_full(rows=rows)
+                r_sep = t["sep"][:, rows]
+                use_sep = W_SEP > 0 and bool(torch.isfinite(r_sep).any())
+                if use_sep:
+                    imgs, splits, off, sep = m.forward_full(rows=rows, sep_cal_scaled=E331_CAL_SCALED)
+                else:
+                    imgs, splits, off = m.forward_full(rows=rows)
                 per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1)) * t["weights"][:, rows]
                 l = per_img.sum() / (2 * ntot)
+                if use_sep:
+                    ok = torch.isfinite(r_sep)
+                    r0 = r_sep.nan_to_num(0.0)
+                    l = l + W_SEP * (((sep - r0) / (SEP_REL * r0 + SEP_ABS_UM)) ** 2 * ok).sum() / ntot
                 # nan_to_num: single-sign E331 runs have NaN split targets in the empty slot (weight 0);
                 # NaN * 0 made the logged loss NaN (the gradient was already 0 there)
                 d_split = ((splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)).nan_to_num(0.0)
@@ -377,21 +412,30 @@ def score_full(st, sessions, variant, device):
     load_state(models, st)
     rows = []
     for m, t, meta in zip(models, tgts, metas):
-        tv, tv_off = [], []
+        tv, tv_off, sm, sr = [], [], [], []
         for lo in range(0, m.base.shape[0], 2 * CHUNK):
             r = list(range(lo, min(lo + 2 * CHUNK, m.base.shape[0])))
-            imgs, _, off = m.forward_full(rows=r)
+            has_sep = bool(torch.isfinite(t["sep"][:, r]).any())
+            if has_sep:      # E331: also the model separation in the target slot (diagnostic)
+                imgs, _, off, sep = m.forward_full(rows=r, sep_cal_scaled=E331_CAL_SCALED)
+            else:
+                imgs, _, off = m.forward_full(rows=r)
             per = (imgs - t["images"][:, r]).abs().sum(dim=(-2, -1))             # (2, rows)
             has = (t["images"][:, r].sum(dim=(-2, -1)) > 0).to(per.dtype)          # signs with a target
             tv.append(((per * has).sum(0) / has.sum(0).clamp_min(1.0)).cpu())
             tv_off.append((off - t["off"][r]).abs().sum(dim=(-2, -1)).cpu())
+            sr.append(torch.nanmean(t["sep"][:, r], 0).cpu())                     # NaN without a target
+            sm.append(((sep * has).sum(0) / has.sum(0).clamp_min(1.0)).cpu() if has_sep
+                      else torch.full((len(r),), float("nan"), dtype=torch.float64))
         tv, tv_off = torch.cat(tv).numpy(), torch.cat(tv_off).numpy()
-        rows += [{**q, "tv": float(v), "tv_off": float(o)} for q, v, o in zip(meta, tv, tv_off)]
+        sm, sr = torch.cat(sm).numpy(), torch.cat(sr).numpy()
+        rows += [{**q, "tv": float(v), "tv_off": float(o), "sep_model_um": float(a), "sep_meas_um": float(b)}
+                 for q, v, o, a, b in zip(meta, tv, tv_off, sm, sr)]
     return rows
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -408,11 +452,12 @@ def main():
     ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
     ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
     ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")
+    ap.add_argument("--w-sep", type=float, default=W_SEP, help="weight of the E331 drive-witness separation term (0 = off)")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
-    MODEL, RUN_GAIN, SMOKE, BEAM_FRAME = args.model, not args.shared_gain, args.smoke, args.beam_frame
+    MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP = args.model, not args.shared_gain, args.smoke, args.beam_frame, args.w_sep
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
@@ -421,6 +466,7 @@ def main():
     out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
            "n_particles": N_PARTICLES,
            "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME,
+           "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
                     "gain_pivot": "BC14 centre", "nu_y_sigma": NU_Y_SIGMA, "windows": "BC14 feedback cut"},
            "fits": [],
@@ -449,8 +495,9 @@ def main():
     out["score_full"] = {"seed": best["seed"], "rows": rows, "summary": score_summary(rows, args.sessions)}
     path.write_text(json.dumps(out, indent=1))
     for k, v in out["score_full"]["summary"].items():
-        print(f"  {k}: " + ", ".join(f"{c} {v[c]['tv']:.3f} (n {v[c]['n']})" for c in ("fit", "heldout", "outside")
-                                     if v[c]["n"]), flush=True)
+        print(f"  {k}: " + ", ".join(f"{c} {v[c]['tv']:.3f} (n {v[c]['n']}"
+                                     + (f", sep model/meas {v[c]['sep_ratio_median']:.2f}" if v[c]["sep_ratio_median"] else "")
+                                     + ")" for c in ("fit", "heldout", "outside") if v[c]["n"]), flush=True)
 
 
 def score_summary(rows, sessions):
@@ -466,6 +513,9 @@ def score_summary(rows, sessions):
         out[f"{sname}/{run}"] = {c: {"tv": float(np.mean([q[key] for q in sel if cat(q) == c])) if any(cat(q) == c for q in sel) else None,
                                      "n": sum(cat(q) == c for q in sel)} for c in ("fit", "heldout", "outside")}
         out[f"{sname}/{run}"]["image"] = "TCAV off" if r["off_only"] else "streaked (signs with a target)"
+        for c in ("fit", "heldout", "outside"):        # model / measured separation (E331 streaked runs)
+            rat = [q["sep_model_um"] / q["sep_meas_um"] for q in sel if cat(q) == c and q.get("sep_meas_um", 0) > 0]
+            out[f"{sname}/{run}"][c]["sep_ratio_median"] = float(np.median(rat)) if rat else None
     return out
 
 
