@@ -48,7 +48,7 @@ def render_s2e(m: ForwardModel, path) -> dict:
     beam = back_drift(cloud_to_beam(c, m.E_ref, qt, device=dev), m.handoff_back_drift_m)
     raw = []
     for sign in (+1.0, -1.0, 0.0):
-        m._tdc.voltage = sign * m.v_nominal * (1.0 + m.veff_frac)
+        m._tdc.voltage = sign * m.v_nominal * (1.0 + m.veff_fraction())
         m._tdc.phase = torch.tensor(m.phi, dtype=torch.float64, device=dev)
         out = m.s.segment.track(beam)
         raw.append(render_image(out.x, out.y, qt, m.s.grid, anchor="none",

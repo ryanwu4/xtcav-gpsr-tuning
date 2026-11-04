@@ -521,6 +521,7 @@ class ForwardModel(torch.nn.Module):
                                                        dtype=torch.float64))
         self.veff_frac = torch.nn.Parameter(torch.zeros((), dtype=torch.float64),
                                             requires_grad=fit_veff)
+        self.veff_bound = None    # Stage F: hard bound on the voltage fraction (veff_frac is then the tanh argument)
 
         # beam latent (Stage D2)
         if latent_mode not in LATENT_MODES:
@@ -593,6 +594,10 @@ class ForwardModel(torch.nn.Module):
         m = torch.as_tensor(mask, dtype=torch.bool, device=self.delta_raw.device)
         self.register_buffer("sess_mask", m)
         self.delta_sess_raw = torch.nn.Parameter(torch.zeros_like(self.delta_raw))
+
+    def veff_fraction(self) -> torch.Tensor:
+        """Fractional TCAV voltage offset: veff_frac, or veff_bound * tanh(veff_frac) when a hard bound is set."""
+        return self.veff_frac if self.veff_bound is None else self.veff_bound * torch.tanh(self.veff_frac)
 
     def attach_l1_session(self, sigma_deg: float, mu_deg: float = 0.0) -> None:
         """Stage E: one fitted L1 offset [deg] common to all rows (a session's L1 readback offset), on
@@ -745,7 +750,7 @@ class ForwardModel(torch.nn.Module):
 
     def _track(self, beam, sign: float, phi_deg: float):
         """Track at TDC sign×V, phase phi_deg."""
-        self._tdc.voltage = sign * self.v_nominal * (1.0 + self.veff_frac)
+        self._tdc.voltage = sign * self.v_nominal * (1.0 + self.veff_fraction())
         self._tdc.phase = torch.tensor(phi_deg / 360.0, dtype=torch.float64,
                                        device=self.base.device)
         return self.s.segment.track(beam)
@@ -973,7 +978,7 @@ def run_fit(model: ForwardModel, targets, target_splits, lam, iters=150, lr=0.03
             "nu_y": float(torch.exp(model.log_nu_y)),
             "sdelta": float(torch.exp(model.log_sdelta)),
             "ex": float(torch.exp(model.log_ex)),
-            "veff": float(model.v_nominal * (1.0 + model.veff_frac)),
+            "veff": float(model.v_nominal * (1.0 + model.veff_fraction())),
             **_stage_d2_state(model)}
 
 
@@ -1159,7 +1164,7 @@ def run_fit_chunked(model: ForwardModel, targets, target_splits, lam,
             "nu_y": float(torch.exp(model.log_nu_y)),
             "sdelta": float(torch.exp(model.log_sdelta)),
             "ex": float(torch.exp(model.log_ex)),
-            "veff": float(model.v_nominal * (1.0 + model.veff_frac)),
+            "veff": float(model.v_nominal * (1.0 + model.veff_fraction())),
             **_stage_d2_state(model)}
 
 

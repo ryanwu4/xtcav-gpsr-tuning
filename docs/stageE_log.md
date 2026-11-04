@@ -231,3 +231,9 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - energy lobes 0.01 mm, XTCAVF D-W energy 2.1 / 0.5 MeV (of ~230), W-D z 3.4 / 3.6 um.
   - => old single-topology rows pool with the new split rows on the phi_eq axis (Ryan 11-04, option "verify first").
 - 11-04 10:14 Stage F campaign launched (twobunch-s2e-rl stageF-campaign bf40a5e, worktree .worktrees/stageF_campaign, configs/datagen/stageF_2026-11-04.yaml; xtcav-gpsr-tuning scripts/stageF_campaign_launch.sh; logs twobunch-s2e-rl/logs/stageF_2026-11-04/): 4951 Bmad rows / 451 Impact-T, 110 workers. First launch at 10:10 ran at 64 workers (injector_campaign MAX_WORKERS = 64, the old half-box cap), stopped after 2 min and relaunched with the cap at 120 (full box). ETA ~01:00-03:00 11-05.
+- 11-04 ~11:10 3(b) result, E331 alone on c_b3w2 (E331_F3b, 1 restart, 114 min; session priors L2 N(+6,2), L1 N(-1.5,2), veff N(0,0.10), image only): img 0.285 (E331_v2 0.433).
+  - Per-run fit-window TV 0.54-0.87 (median 0.68; E331_v2 0.85-1.49; E300 alone 0.59-0.70), held-out 0.57-0.96, model / measured separation 0.78-1.50 (median 1.02; v2 3.5-10.4).
+  - The "witness out of view" basin is gone. Fitted L2 session +5.47 deg, L1 session -1.66 deg (both at their priors).
+  - Pulls: max 3.2 (Q5FF), v2 had 9.0 (delay) / 8.8 (Q3FF); drive_fraction -2.1 sigma (more witness charge, the direction of the measured screen witness fraction).
+  - BUT the TCAV voltage went to -40 % (4 sigma on the 10 % prior; printout 1035, refs ~1150-1200 um/deg). c_b3w2 (~ the old S2E, ratio ~1.3 even after the anchor shift) uses the streak scale to shrink its remaining separation excess; in its own bunch frame the separation is ~1.0 / 0.6 ~ 1.7x the measured.
+  - Ryan: rerun with the voltage hard-bounded to +-10 % (scripts/stageF_gpu_queue_F3b_1b.sh, E331_F3b_vb10, replaces the planned second restart; new --veff-bound, tanh parametrisation; tests pass).
