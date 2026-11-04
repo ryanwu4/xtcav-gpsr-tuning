@@ -1,6 +1,6 @@
 # Stage F proposal: elog-informed S2E recalibration, new campaign and surrogate retrain for GPSR XTCAV fitting
 
-Status: DRAFT v1 (2026-11-04 ~02:00), for Ryan. v1 folds in both review rounds:
+Status: DRAFT v2 (2026-11-04 ~06:00), for Ryan. v2 adds the Phase 0 results (section 4a): the Phase 0.5 gate FAILS for E331 (model separation still 1.7-4.1x the measured one, median 2.4, down from 3.5), so section 6 now recommends a diagnosis step (Phase 0.7) before the campaign. v1 folded in both review rounds:
 - the operations elogs: "2-bunch - spring 2026" (4/09-4/17, covers E300) and "Two-bunch development" (4/22-5/1, ends on the E331 day);
 - the E300_DAQ / E331_DAQ notes;
 - the SLAC F2 live model and FACET2-S2E code;
@@ -105,6 +105,26 @@ S2E changes, kept in local branches or Stage F scripts:
 - BC11 collimation as an option.
 - Solenoid / Q6E from the DAQ (E300).
 
+### 4a. Phase 0 results (11-04 night, unattended; details in docs/stageE_log.md)
+
+| Step | Result | Verdict |
+|---|---|---|
+| 0.1 BC14 drive phase | model drive compresses at phi_eq -33.4 +- 0.1 in every E331 run; insensitive to topology, L0B, L1, delay, injector length (0.4 deg) and wakes / CSR (0.3 deg); machine -25.8 +- 1.2 if K11 is on crest, ~-32 if K11 is phased like LI12-14 | offset maps onto the unknown K11 phase (or a ~36 % larger BC14 R56); anchoring on the plateau absorbs it; question for Ryan |
+| 0.1 BC14 W-D spacing | measured 0.9-10.3 deg (slope vs L1 -2.76 deg/deg); model 0.4-4.2 (slope -2.06) | model ~2.5-6 deg short; not fixed by any Phase 0 correction |
+| 0.2 per-bunch energies | single-bunch D-W at BC11: model +9.5..+11.3 MeV (E331), +11..+15 (E300) vs elog +8..+14; DL10: model +0.75..+0.9 vs measured +0.06..+0.3 | BC11 OK; DL10 off by ~0.6 MeV (gun-phase signature?) |
+| 0.3 injector | exact solves to TCAV0: E331 delay 8.16 ps, sigma_t W 1.86 / D 2.24 ps; E300 11.15 / 1.55 / 2.10 | E300 11.15 ps conflicts with its BC14 spacing (>= 18.6 deg vs 5.88; golden 9 ps gives >= 5.06) |
+| 0.6 BC11 vs L1 | model witness BC11 compression L1 within ~0.5 deg of the elog L1 scans | L1 calibration OK; an effective-L1 offset is disfavoured |
+| 0.5 E300 end to end | separation ratio 0.72-1.28 on 15668 / 15673 for both beams (15671 2.6, its measured separations are < 100 um); minima within +-1.75 deg | fine, as before (cannot tell 9 from 11.15 ps) |
+| 0.5 E331 end to end | ratio 1.73-4.14 (median 2.41; old 3.50); minimum +0.5..+8.75 deg late (median 4.5); measured crossing lies 3.5-7.5 deg before the drive plateau, the model's within ~2 deg of it | GATE FAILS |
+| 0.5b energy lobes | real D-W energy-lobe offset on DTOTR2 ~1.0-1.4 mm, nearly flat in L2; model 1.1-1.5 mm (first runs) | energy offset roughly right while the time separation is 2-3x: points at the energy-to-time conversion / s1 (pending the 12-run rerun) |
+| 0.4 gun phase (reduced) | Impact-T scan running | pending |
+
+What the E331 failure says: the corrections that the elog motivated (L0B, L2 topology, no L1 ramp, TCAV0-matched injector) are real but small. The remaining E331 discrepancy has a specific shape: in the machine, the drive and witness cross in time 3.5-7.5 deg of L2 before the drive fully compresses in BC14, and the witness compresses 1-10 deg (growing with more negative L1) before the drive; in the model both happen within ~1-4 deg of the drive. With one linear chirp over both bunches, the crossing and the drive's full compression coincide, so the machine has either an extra D-W energy offset into BC14 (order +20 MeV, drive higher), or a drive with more residual BC11 chirp than the model. A campaign centred on today's S2E would encode this gap. Phase 0.7 below tests which knob can produce the shape.
+
+### Phase 0.7 (added 11-04): S2E sensitivity around the Phase 0.5 state
+
+One-at-a-time S2E scans of 16022 (-90) and 16029 (+90): L1 +-1.5 deg, delay +-0.75 ps, golden pulses, charge +-10 %, drive_fraction 0.66 / 0.78, L0B -15, wakes off. The scans are wide (+-4 deg past the measured range) and re-anchored post hoc on each variant's own drive BC14 peak. Outputs per variant: ratio, crossing-to-plateau offset, slope ratio, BC14 W-D spacing, energy-lobe offset. If one knob (or a pair) moves the crossing offset and the spacing toward the measurement with a plausible size, that sets the Phase 1 box centre. If none does, the missing piece is outside the knob set: BC11 collimation of the drive tail, laser-heater slice spread, the K11 phase / BC14 R56, or the L2 / L3 wake model.
+
 ### Phase 1: new training campaign (~1-1.5 days on the full box)
 
 Centre the boxes on the Phase 0 settings per session and widen what the data put outside today's box:
@@ -177,7 +197,7 @@ Held-out steps, the +-90 pairs, TCAV-off 16035, and the unused E331 SYAG spectra
 
 ## 6. Risks and decision points
 
-- **Phase 0.5 is the gate.** If the recalibrated S2E still misses the measured separation curves by more than ~20 %, the missing physics is elsewhere (wake models, CSR, microbunching, feedback actuators), and a campaign would only encode the gap.
+- **Phase 0.5 is the gate, and it failed for E331 (11-04).** The recalibrated S2E still puts the E331 separation at 1.7-4.1x the measured one. Recommendation: hold the campaign until Phase 0.7 finds a knob (or a missing piece of physics) that produces the measured crossing-to-plateau offset and BC14 spacing; E300 alone could proceed (its curves match), but a campaign tuned to E300 only repeats Stage D3. Ryan's call.
 - **K11-on-crest is an inference** (PDES 0, PHAS 0 +- 2). If K11 is off crest, the L2-chirp conclusion weakens. 0.1 tests its consequence directly through the BC14 peak position.
 - **The gun-phase convention** may not map cleanly. Fall back to matching TCAV0 with sigma_t and the delay.
 - **More knobs dilute the training density.** Keep the E300 / E331 concentration and test acceptance before fitting.
@@ -191,3 +211,9 @@ Filled in as Phase 0 proceeds. Each entry names the assumption, the reason, and 
 - **F-A4, injector grid.** drive_fraction 0.72 for both sessions. E300 solenoid 0.395, mapped linearly to the Impact-T scale (-0.395/1.6). E331 solenoid golden (not recorded). Gun phase golden (convention unmapped). Witness and drive laser pulse lengths varied separately, because the measured D/W length ratio (1.64-1.73) exceeds the model's (1.48-1.52).
 - **F-A5, TCAV0 location.** TCAV0 numbers are compared at L0AFEND. L0B and the LH chicane change the separation by ~1 % and the lengths by <~5 % (review 1 A1).
 - **F-A6, measured BC14 peaks.** The witness BC14 peak is the strongest local maximum (>= 3 % prominence) on the more negative-L2 side of the saturated drive plateau. The drive position is the plateau centre (>= 93 % of max). Saturation hides the true drive peak shape.
+- **F-A7, injector solution.** The longer real bunches are attributed to longer laser pulses (E331 W 1.86 / D 2.24 ps, E300 W 1.55 / D 2.10 ps rms), with the gun phase held at golden. A lower launch phase (see 2.1, gun) could produce part of the lengthening instead, and the two are degenerate in the TCAV0 data. Resolving this needs the Impact-T Schottky scan (Phase 0.4) or the laser pulse-length logs.
+- **F-A8, E300 sign pairing in the end-to-end comparison.** E300 sims use Bmad -V (= camera +90, 11-03 sign chain) and are compared with the real camera +90 shots; Tier-0 streak_sign +1 is taken as camera +90 (D3 naming note). The old value_match sims hold both Bmad signs; their Bmad -V rows are used.
+- **F-A9, PSDL beams.** The E331 PSDL 127.2 / 125.2 runs use the TCAV0-matched beam with the cathode delay shifted by -/+0.75 ps (review 2: ~0.7-0.85 ps per PSDL unit). No TCAV0 shot exists at those PSDL values (data request 1).
+- **F-A10, energy lobes.** The drive is the more intense of the two energy-gate bands on both sides. Real frames have no row correction. The model screen dispersion at DTOTR is ~52.5 mm against the notebook's 59.31 mm, so |dy| is compared in screen mm, which assumes the model dispersion is right; the 12 % difference would make the real energy offset ~12 % smaller.
+- **F-A11, post-hoc anchoring (Phase 0.7).** Each sensitivity variant is aligned on its own drive BC14 int lambda^2 peak, not re-probed. This assumes the drive BC14 peak is the only L2 reference the machine data fix (the BLEN plateau, F-A6).
+- **F-A12, gun-phase scan.** L0AF is held at the pinned golden reference when the gun phase moves (no re-phasing of L0A), and the bunch is not re-timed to the laser.

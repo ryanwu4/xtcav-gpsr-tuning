@@ -40,7 +40,38 @@ from xtcav_dtotr_test import CHECKPOINT, CONFIG_FILE, S2E_ROOT, phase_scan_calib
 from xtcav_sim_scan import (OUT_ROOT, image_features,  # noqa: E402
                             step_overrides, to_jsonable)
 from stageD3_blen_proxy import proxies  # noqa: E402
+from stageF_energy_lobes import lobe_stats  # noqa: E402
+from xtcav_dtotr_test import PIXEL_UM, make_pixel_image  # noqa: E402
 from FACET2_S2E.simulators.bmad.lattice.linac import setLinacGradientAuto  # noqa: E402
+
+def screen_lobes(P):
+    """Energy-lobe stats on the pixelated DTOTR screen (stageF_energy_lobes.lobe_stats, the real-data code) plus
+    the weight-tag truth: per-bunch mean y [mm] and mean energy [GeV], drive - witness."""
+    img, _, y_edges = make_pixel_image(P, PIXEL_UM)
+    out = lobe_stats(img, 0.5 * (y_edges[:-1] + y_edges[1:]))
+    d = P.weight == P.weight.max()
+    if len(np.unique(P.weight)) > 1 and d.any() and (~d).any():
+        out["truth"] = {"dy_DW_mm": 1e3 * float(P.y[d].mean() - P.y[~d].mean()),
+                        "dE_DW_MeV": 1e-6 * float(P.energy[d].mean() - P.energy[~d].mean()),
+                        "E_D_GeV": 1e-9 * float(P.energy[d].mean())}
+    return out
+
+
+CHAIN = ("BC11CEND", "ENDBC14_2", "BEGBC20", "XTCAVF")
+
+
+def bunch_pair(P):
+    """Weight-tag per-bunch centroids along the line (TCAV off): witness - drive z (Bmad z = -ct, so > 0 = witness
+    ahead) [um], drive - witness energy [MeV], per-bunch rms length [um] and live counts."""
+    d = P.weight == P.weight.max()
+    if len(np.unique(P.weight)) < 2 or not d.any() or d.all():
+        return {}
+    return {"dz_WD_um": 1e6 * float(P.z[~d].mean() - P.z[d].mean()),
+            "dE_DW_MeV": 1e-6 * float(P.energy[d].mean() - P.energy[~d].mean()),
+            "E_GeV": 1e-9 * float(P.energy.mean()),
+            "sz_D_um": 1e6 * float(P.z[d].std()), "sz_W_um": 1e6 * float(P.z[~d].std()),
+            "n_D": int(d.sum()), "n_W": int((~d).sum())}
+
 
 L2_PATTERNS = ["K11_4*", "K11_5*", "K11_6*", "K11_7*", "K11_8*", "K12_*", "K13_*", "K14_*"]
 
@@ -69,8 +100,13 @@ def main():
                     help="split: K11_4..8 at --k11-phase, the scan on K12-K14 only, L2 gradient re-scaled (Stage F)")
     ap.add_argument("--k11-phase", type=float, default=0.0)
     ap.add_argument("--l0b", type=float, default=None, help="L0BPhaseSet override (DAQ: -13 in both sessions)")
+    ap.add_argument("--sign", choices=["+90", "-90", "off"], default=None,
+                    help="TCAV sign override (E300 configs have no xtcav_sign; Bmad sign = label, as in the E331 sims)")
     ap.add_argument("--no-l1-ramp", action="store_true",
                     help="hold L1 at the run anchor (the per-step PACT deltas follow the L2 scan, BC11 BLEN is held)")
+    ap.add_argument("--stride", type=int, default=1, help="track every N-th scan step only")
+    ap.add_argument("--no-wakes", action="store_true", help="short- and long-range wakes off (diagnostic)")
+    ap.add_argument("--no-csr", action="store_true", help="CSR off (diagnostic)")
     args = ap.parse_args()
 
     out_dir = OUT_ROOT / args.dataset
@@ -82,7 +118,7 @@ def main():
                                       "specswap": {**vm, "Q0DkG": vm["Q2DkG"], "Q2DkG": vm["Q0DkG"]}}}
         qmap = "specswap"
     beam = Path(args.beam) if args.beam else BEAMS / f"sep{mc['laser_separation_ps']:g}ps{args.beam_tag}" / "beam_L0AFEND.h5"
-    sign = {"+90": 1.0, "-90": -1.0, "off": 0.0}[str(mc["xtcav_sign"])] * (-1.0 if args.flip_sign else 1.0)
+    sign = {"+90": 1.0, "-90": -1.0, "off": 0.0}[args.sign or str(mc["xtcav_sign"])] * (-1.0 if args.flip_sign else 1.0)
     tag = args.outtag or (f"probe_l1{args.l1_abs if args.l1_abs is not None else mc['L1_anchor_deg']:+.2f}"
                           if args.probe else f"l2ref{args.l2ref:+.2f}_e331beam") + ("_flipsign" if args.flip_sign and not args.outtag else "") \
         + ("_specswap" if args.spectrometer_swap and not args.outtag else "") + (args.beam_tag if not args.outtag else "")
@@ -92,14 +128,15 @@ def main():
 
     base = qs.loadConfig(f"/{CONFIG_FILE}", str(S2E_ROOT))
     tao = qs.initializeTao(filePath=str(S2E_ROOT), inputBeamFilePathSuffix=base["inputBeamFilePathSuffix"],
-                           csrTF=True, numMacroParticles=args.nmacro, scratchPath=str(scratch),
-                           randomizeFileNames=True)
+                           csrTF=not args.no_csr, numMacroParticles=args.nmacro, scratchPath=str(scratch),
+                           randomizeFileNames=True, sr_wakes_on=not args.no_wakes, lr_wakes_on=not args.no_wakes)
     modifyAndSaveInputBeam(str(beam), numMacroParticles=int(args.nmacro), outputBeamFilePath=tao.activeFilePath)
     tao.cmd("reinit beam")
     pristine = run_dir / "input_L0AFEND.h5"
     shutil.copy(tao.activeFilePath, pristine)
     res = {"dataset": args.dataset, "beam": str(beam), "nmacro": int(args.nmacro), "sign": sign, "steps": {},
-           "topology": args.topology, "k11_phase": args.k11_phase, "l0b": args.l0b, "no_l1_ramp": args.no_l1_ramp}
+           "topology": args.topology, "k11_phase": args.k11_phase, "l0b": args.l0b, "no_l1_ramp": args.no_l1_ramp,
+           "l1_abs": args.l1_abs, "wakes": not args.no_wakes, "csr": not args.no_csr, "stride": args.stride}
     l2_all = list(np.concatenate([tao.lat_list(q, "ele.name", flags="-no_slaves") for q in L2_PATTERNS]))
     k11 = [e for e in l2_all if e.startswith("K11_")]
 
@@ -144,6 +181,8 @@ def main():
                                         for i, s in enumerate(step_ids)}}
     V, cal_scaled, rows = mc["xtcav_voltage_V"], None, []
     for i, step in enumerate(step_ids):
+        if i % args.stride:
+            continue
         shutil.copy(pristine, tao.activeFilePath)
         cfg = stage_f(step_overrides(mc_ext, base, i + 1, args.l2ref, qmap))
         t0 = time.perf_counter()
@@ -160,6 +199,9 @@ def main():
         P_off = qs.getBeamAtElement(tao, "DTOTR")
         sres["n_live_off"] = int(len(P_off.x))
         sres["off_sigma_x_um"] = 1e6 * qs.smallestIntervalImpliedSigma(P_off.x)
+        lobes_off = screen_lobes(P_off)          # Stage F 0.5b: D-W energy-lobe offset, TCAV off
+        sres["lobes_off"] = lobes_off
+        sres["chain"] = {e: bunch_pair(qs.getBeamAtElement(tao, e)) for e in CHAIN}
         if sign != 0.0:
             qs.makeBeamActiveBeamFile(qs.getBeamAtElement(tao, CHECKPOINT), tao=tao)
             if cal_scaled is None:
@@ -170,7 +212,12 @@ def main():
                       f"logbook 14.19 um/um (1035 um/deg)", flush=True)
             set_xtcav(tao, sign * V, 0.0)
             qs.trackBeam(tao, str(S2E_ROOT), trackStart=CHECKPOINT, trackEnd="DTOTR", **cfg)
-            feats = image_features(qs.getBeamAtElement(tao, "DTOTR"), cal_scaled)
+            P_st = qs.getBeamAtElement(tao, "DTOTR")
+            feats = image_features(P_st, cal_scaled)
+            lob = screen_lobes(P_st)
+            sres["lobes_streaked"] = lob
+            feats.update({f"lob_{k}": v for k, v in lob.items() if k not in ("ok", "truth")})
+            feats.update({f"lobt_{k}": v for k, v in lob.get("truth", {}).items()})
             for k in ("z_um_grid", "current_kA"):
                 feats.pop(k, None)
             sres["streaked"] = feats

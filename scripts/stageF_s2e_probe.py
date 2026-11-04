@@ -92,6 +92,8 @@ def main():
     ap.add_argument("--beam", default=None)
     ap.add_argument("--nmacro", type=float, default=2e4)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--no-wakes", action="store_true", help="short- and long-range wakes off (diagnostic)")
+    ap.add_argument("--no-csr", action="store_true", help="CSR off (diagnostic)")
     args = ap.parse_args()
 
     mc = json.loads((OUT_ROOT / args.dataset / "machine_config.json").read_text())
@@ -114,7 +116,8 @@ def main():
 
     base = qs.loadConfig(f"/{CONFIG_FILE}", str(S2E_ROOT))
     tao = qs.initializeTao(filePath=str(S2E_ROOT), inputBeamFilePathSuffix=base["inputBeamFilePathSuffix"],
-                           csrTF=True, numMacroParticles=args.nmacro, scratchPath=str(work), randomizeFileNames=True)
+                           csrTF=not args.no_csr, numMacroParticles=args.nmacro, scratchPath=str(work),
+                           randomizeFileNames=True, sr_wakes_on=not args.no_wakes, lr_wakes_on=not args.no_wakes)
     modifyAndSaveInputBeam(str(beam), numMacroParticles=int(args.nmacro), outputBeamFilePath=tao.activeFilePath)
     pristine = work / "input.h5"
     shutil.copy(tao.activeFilePath, pristine)
@@ -122,7 +125,8 @@ def main():
 
     lo, hi, st = (float(x) for x in args.l2.split(":"))
     res = {"dataset": args.dataset, "beam": str(beam), "topology": args.topology, "k11_phase": args.k11_phase,
-           "L0BPhaseSet": args.l0b, "L1PhaseSet": l1, "nmacro": int(args.nmacro), "rows": []}
+           "L0BPhaseSet": args.l0b, "L1PhaseSet": l1, "nmacro": int(args.nmacro), "rows": [],
+           "wakes": not args.no_wakes, "csr": not args.no_csr}
     t0 = time.perf_counter()
     for l2 in np.arange(lo, hi + 1e-9, st):
         shutil.copy(pristine, tao.activeFilePath)
