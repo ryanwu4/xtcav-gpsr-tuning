@@ -33,6 +33,7 @@ import numpy as np  # noqa: E402
 
 import FACET2_S2E as qs  # noqa: E402
 from FACET2_S2E.beam.manipulation import modifyAndSaveInputBeam  # noqa: E402
+from FACET2_S2E.simulators.bmad.core import writeBeam  # noqa: E402
 
 sys.path.insert(0, "/home/rwu4/photoinjector-rl/twobunch-s2e-rl/scripts")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +59,22 @@ def screen_lobes(P):
 
 
 CHAIN = ("BC11CEND", "ENDBC14_2", "BEGBC20", "XTCAVF")
+BC11_COLL = "CE11334"     # BC11 energy collimator (rcollimator between the 2nd and 3rd bends)
+
+
+def bc11_energy_cut(P, frac, side):
+    """Remove the highest- (or lowest-) energy `frac` of the total charge: an idealised energy jaw (no betatron
+    blur). Returns the surviving beam and the per-bunch charge removed (weight tags)."""
+    order = np.argsort(P.energy)[::-1] if side == "high" else np.argsort(P.energy)
+    cum = np.cumsum(P.weight[order])
+    kill = np.zeros(len(P), bool)
+    kill[order[cum <= frac * cum[-1]]] = True
+    d = P.weight == P.weight.max()
+    info = {"frac": frac, "side": side, "Q_cut_drive_pC": 1e12 * float(P.weight[kill & d].sum()),
+            "Q_cut_witness_pC": 1e12 * float(P.weight[kill & ~d].sum()),
+            "E_cut_GeV": (1e-9 * float(P.energy[kill].min() if side == "high" else P.energy[kill].max()))
+            if kill.any() else None}
+    return P[~kill], info
 
 
 def bunch_pair(P):
@@ -107,6 +124,10 @@ def main():
     ap.add_argument("--stride", type=int, default=1, help="track every N-th scan step only")
     ap.add_argument("--no-wakes", action="store_true", help="short- and long-range wakes off (diagnostic)")
     ap.add_argument("--no-csr", action="store_true", help="CSR off (diagnostic)")
+    ap.add_argument("--bc11-cut", type=float, default=0.0,
+                    help="Stage F: remove this fraction of the total charge at the BC11 energy collimator CE11334")
+    ap.add_argument("--bc11-cut-side", choices=["high", "low"], default="high",
+                    help="energy side of the BC11 cut (high = drive tail, the E331 elog 'collimators against a drive tail')")
     args = ap.parse_args()
 
     out_dir = OUT_ROOT / args.dataset
@@ -130,13 +151,16 @@ def main():
     tao = qs.initializeTao(filePath=str(S2E_ROOT), inputBeamFilePathSuffix=base["inputBeamFilePathSuffix"],
                            csrTF=not args.no_csr, numMacroParticles=args.nmacro, scratchPath=str(scratch),
                            randomizeFileNames=True, sr_wakes_on=not args.no_wakes, lr_wakes_on=not args.no_wakes)
+    if args.bc11_cut > 0:
+        tao.cmd(f"set beam add_saved_at = {BC11_COLL}")
     modifyAndSaveInputBeam(str(beam), numMacroParticles=int(args.nmacro), outputBeamFilePath=tao.activeFilePath)
     tao.cmd("reinit beam")
     pristine = run_dir / "input_L0AFEND.h5"
     shutil.copy(tao.activeFilePath, pristine)
     res = {"dataset": args.dataset, "beam": str(beam), "nmacro": int(args.nmacro), "sign": sign, "steps": {},
            "topology": args.topology, "k11_phase": args.k11_phase, "l0b": args.l0b, "no_l1_ramp": args.no_l1_ramp,
-           "l1_abs": args.l1_abs, "wakes": not args.no_wakes, "csr": not args.no_csr, "stride": args.stride}
+           "l1_abs": args.l1_abs, "wakes": not args.no_wakes, "csr": not args.no_csr, "stride": args.stride,
+           "bc11_cut": args.bc11_cut, "bc11_cut_side": args.bc11_cut_side}
     l2_all = list(np.concatenate([tao.lat_list(q, "ele.name", flags="-no_slaves") for q in L2_PATTERNS]))
     k11 = [e for e in l2_all if e.startswith("K11_")]
 
@@ -188,10 +212,18 @@ def main():
         t0 = time.perf_counter()
         set_lattice(cfg)
         set_xtcav(tao, 0.0, 0.0)
-        qs.trackBeam(tao, str(S2E_ROOT), trackEnd="DTOTR", **cfg)
+        if args.bc11_cut > 0:
+            qs.trackBeam(tao, str(S2E_ROOT), trackEnd=BC11_COLL, **cfg)
+            Pc, cut_info = bc11_energy_cut(qs.getBeamAtElement(tao, BC11_COLL, tToZ=False), args.bc11_cut, args.bc11_cut_side)
+            writeBeam(Pc, tao.activeFilePath)
+            qs.trackBeam(tao, str(S2E_ROOT), trackStart=BC11_COLL, trackEnd="DTOTR", **cfg)
+        else:
+            qs.trackBeam(tao, str(S2E_ROOT), trackEnd="DTOTR", **cfg)
         sres = {"config": {k: cfg[k] for k in ("L1PhaseSet", "L2PhaseSet")}, "scan_val": scan[i],
                 "t_full_track_s": time.perf_counter() - t0,
                 "ENDBC14_2": proxies(qs.getBeamAtElement(tao, "ENDBC14_2"))}
+        if args.bc11_cut > 0:
+            sres["bc11_cut"] = cut_info
         P14 = qs.getBeamAtElement(tao, "ENDBC14_2")
         if len(np.unique(P14.weight)) > 1:
             dmask = P14.weight == P14.weight.max()
