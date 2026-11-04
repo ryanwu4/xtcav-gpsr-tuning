@@ -1,6 +1,6 @@
 # Stage F proposal: elog-informed S2E recalibration, new campaign and surrogate retrain for GPSR XTCAV fitting
 
-Status: DRAFT v2 (2026-11-04 ~06:00), for Ryan. v2 adds the Phase 0 results (section 4a): the Phase 0.5 gate FAILS for E331 (model separation still 1.7-4.1x the measured one, median 2.4, down from 3.5), so section 6 now recommends a diagnosis step (Phase 0.7) before the campaign. v1 folded in both review rounds:
+Status: DRAFT v3 (2026-11-04 ~08:40), for Ryan. v2/v3 add the Phase 0 results (section 4a). The Phase 0.5 gate fails for E331 on the BLEN-plateau anchor (separation 1.7-4.1x measured, median 2.4), but one ~-6 deg L2 anchor shift per run closes it (ratio mostly 0.9-1.1), consistent with the beam-based L2 phase offset: the E331 gap is an anchoring problem. Section 6 has the revised recommendation. v1 folded in both review rounds:
 - the operations elogs: "2-bunch - spring 2026" (4/09-4/17, covers E300) and "Two-bunch development" (4/22-5/1, ends on the E331 day);
 - the E300_DAQ / E331_DAQ notes;
 - the SLAC F2 live model and FACET2-S2E code;
@@ -127,6 +127,8 @@ One-at-a-time S2E scans of 16022 (-90) and 16029 (+90): L1 +-1.5 deg, delay +-0.
 
 Phase 0.7 result (11-04 07:35): over 12 knobs the separation ratio stays 2.1-4.0 and the crossing offset within -1.6..+2.5 deg (measured -4.75 / -7.0); only L1 -1.5 deg reproduces the BC14 spacing (4.72 / 9.90 vs 4.50 / 10.25); wakes off changes little. The gap is outside the knob set. Phase 0.7b (running): BC11 energy collimation of the drive tail (--bc11-cut), the one known E331-only feature S2E lacks.
 
+Phase 0.7b and the free-anchor test (11-04 08:35): BC11 drive-tail collimation plus L1 -1.5 deg brings the ratio to 1.6 / 2.2 and matches the BC14 spacing and the energy lobes, but leaves the crossing offset. Letting one L2 anchor shift per run float instead closes the gap: with the Phase 0.5 settings all 12 E331 runs match (median ratio 0.77-1.24, mostly 0.9-1.1) once the model's drive BC14 peak sits 4.75-7.75 deg (median ~5.75) more negative than the measured BLEN plateau. This agrees with the beam-based L2 phase offset (7.6 deg in phi_eq if K11 is on crest). So the E331 problem is mainly the anchor: the machine's drive compresses ~6 deg of L2 early relative to the D-W crossing. **Revised recommendation:** anchor E331 on the beam-based L2 phase, or fit a per-session E331 L2 offset with a prior around -6 +- 2 deg from the plateau; then the campaign can proceed (pending Ryan's answer on K11 and on what the BLEN plateau is).
+
 ### Phase 1: new training campaign (~1-1.5 days on the full box)
 
 Centre the boxes on the Phase 0 settings per session and widen what the data put outside today's box:
@@ -199,7 +201,7 @@ Held-out steps, the +-90 pairs, TCAV-off 16035, and the unused E331 SYAG spectra
 
 ## 6. Risks and decision points
 
-- **Phase 0.5 is the gate, and it failed for E331 (11-04).** The recalibrated S2E still puts the E331 separation at 1.7-4.1x the measured one. Recommendation: hold the campaign until Phase 0.7 finds a knob (or a missing piece of physics) that produces the measured crossing-to-plateau offset and BC14 spacing; E300 alone could proceed (its curves match), but a campaign tuned to E300 only repeats Stage D3. Ryan's call.
+- **Phase 0.5 is the gate: it failed for E331 on the plateau anchor, and passes with a ~-6 deg anchor offset (11-04 08:35).** The recalibrated S2E still puts the E331 separation at 1.7-4.1x the measured one. Recommendation: hold the campaign until Phase 0.7 finds a knob (or a missing piece of physics) that produces the measured crossing-to-plateau offset and BC14 spacing; E300 alone could proceed (its curves match), but a campaign tuned to E300 only repeats Stage D3. Ryan's call.
 - **K11-on-crest is an inference** (PDES 0, PHAS 0 +- 2). If K11 is off crest, the L2-chirp conclusion weakens. 0.1 tests its consequence directly through the BC14 peak position.
 - **The gun-phase convention** may not map cleanly. Fall back to matching TCAV0 with sigma_t and the delay.
 - **More knobs dilute the training density.** Keep the E300 / E331 concentration and test acceptance before fitting.
@@ -221,3 +223,4 @@ Filled in as Phase 0 proceeds. Each entry names the assumption, the reason, and 
 - **F-A12, gun-phase scan.** L0AF is held at the pinned golden reference when the gun phase moves (no re-phasing of L0A), and the bunch is not re-timed to the laser.
 - **F-A13, bunch tags at long pulses.** At the matched pulses (sigma_t 1.86 / 2.24 ps, 8.16 ps apart) the injector's generation-time tagging moves ~72 pC of witness into the drive tag. Per-bunch model diagnostics (BC14 per-bunch peaks, chain, lobe truth) carry this; screen features do not.
 - **F-A14, BC11 collimation model.** An idealised energy jaw at CE11334 removes the highest-energy fraction of the total charge (no betatron blur, no scattering, no wakes from the jaw). The high side is taken as the elog's "drive tail" (in BC11 the high-energy end of the chirped drive is its temporal tail); the loss fraction per run is set from the DAQ loss-vs-L1 trend (16022 ~7-8 %, 16029 ~11-12 %), bracketed by 4 / 8 / 12 %.
+- **F-A15, free-anchor test.** One rigid L2 shift per run, fitted on the measured separation curve (RMS log-ratio over steps > 50 um, model floored at 5 um); the shift is a fit parameter, not a measurement. Its agreement with the beam-based phase offset is the evidence that it is physical.
