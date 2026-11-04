@@ -224,3 +224,31 @@ Filled in as Phase 0 proceeds. Each entry names the assumption, the reason, and 
 - **F-A13, bunch tags at long pulses.** At the matched pulses (sigma_t 1.86 / 2.24 ps, 8.16 ps apart) the injector's generation-time tagging moves ~72 pC of witness into the drive tag. Per-bunch model diagnostics (BC14 per-bunch peaks, chain, lobe truth) carry this; screen features do not.
 - **F-A14, BC11 collimation model.** An idealised energy jaw at CE11334 removes the highest-energy fraction of the total charge (no betatron blur, no scattering, no wakes from the jaw). The high side is taken as the elog's "drive tail" (in BC11 the high-energy end of the chirped drive is its temporal tail); the loss fraction per run is set from the DAQ loss-vs-L1 trend (16022 ~7-8 %, 16029 ~11-12 %), bracketed by 4 / 8 / 12 %.
 - **F-A15, free-anchor test.** One rigid L2 shift per run, fitted on the measured separation curve (RMS log-ratio over steps > 50 um, model floored at 5 um); the shift is a fit parameter, not a measurement. Its agreement with the beam-based phase offset is the evidence that it is physical.
+
+## 8. Decisions from the 11-04 interview (Ryan, morning)
+
+- **K11_4..8 normally on crest.** The ~6 deg E331 anchor offset therefore agrees with the beam-based L2 phase; option 3(b) adopted.
+- **L1 readback can be off.** Absolute klystron phases drift between sessions and are not tagged reliably.
+- **Image-relevant levers only.** The laser heater mainly acts transversely, so it is dropped.
+- **Fits now (c_b3w2) and in the campaign** (commit 3c9ef41, queues stageF_gpu_queue_F3b_{0,1}.sh):
+  - E331 session L2 offset N(+6, 2) deg on top of the per-run shifts N(0, 1);
+  - E331 L1 session offset N(-1.5, 2);
+  - E331 TCAV voltage (streak calibration) fitted with a 10 % prior;
+  - image only (no separation term).
+  - The shifted E331 windows (-40..-32 deg) stay inside c_b3w2's L2 box.
+- **Campaign box approved as shown** (twobunch-s2e-rl branch stageF-campaign c1dd6f7, sweep set xtcav24f_l0bf_inj13f, config stageF_2026-11-04.yaml):
+  - 39 knobs;
+  - separate witness / drive sigma_t, delay 6.5-12 ps, charge 1400-2300 pC, drive_fraction 0.64-0.80, solenoid +-2 %;
+  - L0B -17..-10;
+  - S1 300..2300 / S2 -4400..-1500 / S3 -2000..-200, movers +-1.5 mm, Q6E -149..-141.
+  - Dropped: heater, BC11 collimation, K11 phase, gun-phase widening.
+  - Injector: 225 full-box LHS + 225 points in the Phase 0 region (sigma_t W 1.4-2.1 / D 1.8-2.5 ps, delay 7-11.5 ps, charge 1500-2250 pC, drive_fraction 0.68-0.76), 45 held-out test points.
+  - Linac: 8 nested draws each, half in L1 -27..-16.5, phi_eq -48..-29; 25 % golden pairs. Totals 4,951 Bmad rows and 451 Impact-T runs.
+- **E300 delay: wide prior 9-11.5 ps.**
+- **L2 axis = the vector-sum phase phi_eq.** Ryan asked whether mixing topologies would confuse the surrogate. It would with the raw knob, but the RF kick after L2 is Re[Z exp(ikz)], so at equal phi_eq (fixed energy) old single-topology and new split rows describe the same longitudinal physics; only the energy profile along L2 (quad focusing) differs.
+  - The campaign runs in split topology with L2PhaseSet = phi_eq (sim/bmad.apply_l2_split; live check: psi -56.00 / -47.58 / -40.00 / -34.00 at phi_eq -47.33 / -40 / -33.5 / -28.4, exactly the Phase 0 probe, energy held at 4.158 GeV).
+  - Old rows pool on the same axis after a topology check: single-topology reruns of 16022 / 16029 at the Stage F settings vs the split scans on the phi_eq axis (scripts/stageF_topology_check.sh).
+- **Phase 2 (retrain) plan:** train on the new campaign plus the old widebox / widebox2 rows in a union frame:
+  - old rows: phi_eq = L2PhaseSet; witness / drive sigma_t = sigma_t_ps; Q6E = -142.271;
+  - charge outside 1400-2300 kept by the union bounds.
+- **Phase 3 (fits on the new surrogate):** E331 and E300 anchors re-expressed on the phi_eq axis (the machine's LI12-14 scan maps at 0.87 deg phi_eq per deg with K11 on crest; per-run gains kept); the same E331 session priors as above.
