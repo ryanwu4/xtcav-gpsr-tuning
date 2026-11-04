@@ -37,7 +37,7 @@ def rms(im, axis):
 @torch.no_grad()
 def main():
     fit = json.loads(Path(sys.argv[1]).read_text())
-    E.MODEL, E.RUN_GAIN = fit["model"], fit["run_gain"]
+    E.MODEL, E.RUN_GAIN, E.BEAM_FRAME = fit["model"], fit["run_gain"], fit.get("beam_frame", False)
     f = (min(fit["fits"], key=lambda q: q["final_img_loss"]) if len(sys.argv) < 3
          else next(q for q in fit["fits"] if q["seed"] == int(sys.argv[2])))
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "32")))

@@ -39,7 +39,7 @@ def stats(v, q):
 def main():
     fit = json.loads(Path(sys.argv[1]).read_text())
     session, runs = sys.argv[2], sys.argv[3].split(",")
-    E.MODEL, E.RUN_GAIN = fit["model"], fit["run_gain"]
+    E.MODEL, E.RUN_GAIN, E.BEAM_FRAME = fit["model"], fit["run_gain"], fit.get("beam_frame", False)
     f = min(fit["fits"], key=lambda q: q["final_img_loss"])
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "32")))
     _, _, models, tgts, metas, runs_of = E.make_models(fit["sessions"], fit["variant"], "full", "cpu", seed=f["seed"])
