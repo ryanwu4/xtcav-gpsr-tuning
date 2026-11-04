@@ -594,12 +594,20 @@ class ForwardModel(torch.nn.Module):
         self.register_buffer("sess_mask", m)
         self.delta_sess_raw = torch.nn.Parameter(torch.zeros_like(self.delta_raw))
 
-    def attach_l1_session(self, sigma_deg: float) -> None:
+    def attach_l1_session(self, sigma_deg: float, mu_deg: float = 0.0) -> None:
         """Stage E: one fitted L1 offset [deg] common to all rows (a session's L1 readback offset), on
-        top of the per-run shifts; its prior width is l1_session_sigma (the caller adds the prior)."""
-        self.l1_session_deg = torch.nn.Parameter(torch.zeros((), dtype=torch.float64,
-                                                             device=self.delta_raw.device))
-        self.l1_session_sigma = float(sigma_deg)
+        top of the per-run shifts; prior N(mu, sigma) (the caller adds the prior), started at mu."""
+        self.l1_session_deg = torch.nn.Parameter(torch.full((), float(mu_deg), dtype=torch.float64,
+                                                            device=self.delta_raw.device))
+        self.l1_session_sigma, self.l1_session_mu = float(sigma_deg), float(mu_deg)
+
+    def attach_l2_session(self, mu_deg: float, sigma_deg: float) -> None:
+        """Stage F 3(b): one fitted L2 offset [deg] common to all rows of a session, on top of the per-run
+        shifts (E331: the machine's drive compresses ~6 deg of L2 earlier than the model relative to the D-W
+        crossing, so the BLEN-plateau anchor is off by ~+6 deg); prior N(mu, sigma), started at mu."""
+        self.l2_session_deg = torch.nn.Parameter(torch.full((), float(mu_deg), dtype=torch.float64,
+                                                            device=self.delta_raw.device))
+        self.l2_session_sigma, self.l2_session_mu = float(sigma_deg), float(mu_deg)
 
     def bounded(self, raw: torch.Tensor) -> torch.Tensor:
         """Raw knob parameters -> normalized deltas inside the box (the delta_norm transform)."""
@@ -633,10 +641,13 @@ class ForwardModel(torch.nn.Module):
         assert self.run_idx is None or k.shape[0] == self.run_idx.shape[0]
         d = self.delta_norm.to(torch.float32)
         k[:, self.s.knob_index] = (k[:, self.s.knob_index] + d).clamp(0.0, 1.0)
-        if self.l2_shift_deg.requires_grad or bool((self.l2_shift_deg != 0.0).any()):
+        l2_sess = getattr(self, "l2_session_deg", None)
+        if self.l2_shift_deg.requires_grad or bool((self.l2_shift_deg != 0.0).any()) or l2_sess is not None:
+            l2 = self._per_row(self.l2_shift_deg)
+            if l2_sess is not None:
+                l2 = l2 + l2_sess
             k[:, self._l2_col] = (k[:, self._l2_col]
-                                  + (self._per_row(self.l2_shift_deg) / self._l2_span_deg
-                                     ).to(torch.float32)).clamp(0.0, 1.0)
+                                  + (l2 / self._l2_span_deg).to(torch.float32)).clamp(0.0, 1.0)
         if self.l1_shift_deg.requires_grad or bool((self.l1_shift_deg != 0.0).any()):
             l1 = self._per_row(self.l1_shift_deg)
             if getattr(self, "l1_session_deg", None) is not None:

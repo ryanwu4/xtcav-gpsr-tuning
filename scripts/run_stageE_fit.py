@@ -58,6 +58,12 @@ N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 BEAM_FRAME = False                # --beam-frame: render window centred on the beam (ForwardModel.beam_frame, 11-03)
 L1_SESSION_SIGMA = {"E331": 5.0}
+# Stage F 3(b) (Ryan 11-04): per-session offsets with a prior mean. L2: E331 drive compresses ~6 deg early vs the
+# model relative to the D-W crossing (free-anchor test, matches the beam-based phase with K11 on crest); L1: the
+# BC14 W-D spacing wants ~-1.5 deg (absolute klystron phases drift between sessions). veff: E331 XTCAV cal fitted.
+L1_SESSION_MU = {}                # --l1-session SESSION MU SIGMA (default: E331 N(0, 5) as before)
+L2_SESSION = {}                   # --l2-session SESSION MU SIGMA
+VEFF_SIGMA = {}                   # --veff-sigma SESSION SIGMA (fractional TCAV voltage = streak calibration)
 # E331 treatment after the 11-03 audit (Ryan 11-03; docs/stageE_log.md 15:50):
 #  - row correction only where the real side has a step-matched TCAV-off reference: the runs at 16035's
 #    L1 / PSDL setpoint and 16035 itself (targets variant 'matched'); all other runs neither side ('none');
@@ -240,13 +246,16 @@ def make_models(sessions, variant, mode, device, seed=0):
         base, ridx, scan, tgt, meta, rc = build(sname, runs, s_setup, cfg, mode, device)
         s = subset_setup(s_setup, ALL31, cfg_d2)
         m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
+                         fit_veff=sname in VEFF_SIGMA,
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
                          l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
                          row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
                          beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
         m.session = sname
         if sname in L1_SESSION_SIGMA:
-            m.attach_l1_session(L1_SESSION_SIGMA[sname])
+            m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
+        if sname in L2_SESSION:
+            m.attach_l2_session(*L2_SESSION[sname])
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
     weights(tgts)
     tie(models, variant)
@@ -349,8 +358,11 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         l_cal = sum(_nuisance_prior(m, 0.0, NU_Y_SIGMA.get(m.session, cfg.get("nu_y_prior_sigma")), None, None,
                                     cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
                                     D3.L1_SIGMA_DEG, latent=False) for k, m in enumerate(models))
-        l_sess = sum(((m.l1_session_deg / m.l1_session_sigma) ** 2) for m in models
+        l_sess = sum((((m.l1_session_deg - m.l1_session_mu) / m.l1_session_sigma) ** 2) for m in models
                      if getattr(m, "l1_session_deg", None) is not None)
+        l_sess = l_sess + sum((((m.l2_session_deg - m.l2_session_mu) / m.l2_session_sigma) ** 2) for m in models
+                              if getattr(m, "l2_session_deg", None) is not None)
+        l_sess = l_sess + sum(((m.veff_frac / VEFF_SIGMA[m.session]) ** 2) for m in models if m.session in VEFF_SIGMA)
         pen = (lam * (knob_prior(models, variant) + l_nuis + l_sess) + lam_cal * l_cal
                + lam_cal * models[0].blur_chi2())
         pen.backward()
@@ -371,7 +383,7 @@ def evaluate(models, tgts, cfg):
 
 
 STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1",
-              "blur_u", "l1_session_deg")
+              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac")
 
 
 def state(models):
@@ -403,15 +415,17 @@ def summary(models, runs_of, metas):
         g = (1.0 + m.l2_gain_m1.detach()).cpu().reshape(-1).tolist()
         g = g * len(runs) if len(g) == 1 else g
         l1s = float(m.l1_session_deg) if getattr(m, "l1_session_deg", None) is not None else 0.0
+        l2s = float(m.l2_session_deg) if getattr(m, "l2_session_deg", None) is not None else 0.0
         for j, r in enumerate(runs):
             mc = json.loads(Path(MC.format(r["dataset"])).read_text())
             out[f"{meta[0]['session']}/{r['run']}"] = {
                 "l1_deg": float(mc["L1_anchor_deg"]) + float(m.l1_shift_deg[j]) + l1s, "l1_session_deg": l1s,
-                "l2_ref_deg": r["l2_ref"] + float(m.l2_shift_deg[j]), "l2_gain": g[j],
+                "l2_ref_deg": r["l2_ref"] + float(m.l2_shift_deg[j]) + l2s, "l2_session_deg": l2s, "l2_gain": g[j],
                 "pivot_scan_deg": r.get("pivot_scan_deg", 0.0),
-                "l2_at_pivot_deg": r["l2_ref"] + r.get("pivot_scan_deg", 0.0) + float(m.l2_shift_deg[j]),
+                "l2_at_pivot_deg": r["l2_ref"] + r.get("pivot_scan_deg", 0.0) + float(m.l2_shift_deg[j]) + l2s,
                 "row_center": r.get("row_center", True),
-                "nu_y": float(torch.exp(m.log_nu_y)), "v_eff_V": float(m.v_nominal)}
+                "nu_y": float(torch.exp(m.log_nu_y)), "v_eff_V": float(m.v_nominal * (1.0 + m.veff_frac)),
+                "veff_frac": float(m.veff_frac)}
     pulls = {}
     for m, meta in zip(models, metas):
         p = (m.delta_norm / m.s.sigma_norm).detach().cpu().numpy()
@@ -468,12 +482,24 @@ def main():
     ap.add_argument("--w-sep", type=float, default=W_SEP, help="weight of the E331 drive-witness separation term (0 = off)")
     ap.add_argument("--init-state", nargs="+", default=None,
                     help="one single-session fit or probe JSON per session (--sessions order); restart --seed0 starts there")
+    ap.add_argument("--l2-session", nargs=3, action="append", default=[], metavar=("SESSION", "MU", "SIGMA"),
+                    help="Stage F 3(b): fitted per-session L2 offset [deg] with prior N(MU, SIGMA), e.g. E331 6 2")
+    ap.add_argument("--l1-session", nargs=3, action="append", default=[], metavar=("SESSION", "MU", "SIGMA"),
+                    help="per-session L1 offset prior N(MU, SIGMA) (default E331 N(0, 5))")
+    ap.add_argument("--veff-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
+                    help="fit the session's TCAV voltage (streak calibration) with a fractional prior SIGMA")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
     MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP = args.model, not args.shared_gain, args.smoke, args.beam_frame, args.w_sep
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
+    for sn, mu, sg in args.l2_session:
+        L2_SESSION[sn] = (float(mu), float(sg))
+    for sn, mu, sg in args.l1_session:
+        L1_SESSION_MU[sn], L1_SESSION_SIGMA[sn] = float(mu), float(sg)
+    for sn, sg in args.veff_sigma:
+        VEFF_SIGMA[sn] = float(sg)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
     path = OUT / "fits" / f"{tag}.json"
@@ -483,6 +509,8 @@ def main():
            "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME,
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "init_state": args.init_state,
+           "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
+                              "veff_sigma": VEFF_SIGMA},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
                     "gain_pivot": "BC14 centre", "nu_y_sigma": NU_Y_SIGMA, "windows": "BC14 feedback cut"},
            "fits": [],
