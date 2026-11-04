@@ -858,7 +858,7 @@ class ForwardModel(torch.nn.Module):
                for sign, o in zip((+1.0, -1.0, 0.0), tracked)]
         sep = None
         if sep_cal_scaled is not None:
-            sm = float(np.hypot(2.0, float(self.blur_sigma_px()[0, 0]) if self.fit_blur else 0.0))
+            sm = float(np.hypot(2.0, float(self.blur_sigma_px()[0, 0].detach()) if self.fit_blur else 0.0))
             q = torch.cat([qd, qw], dim=1)
             sep = torch.stack([energy_gated_separation(o.x, o.y * torch.exp(self.log_nu_y), q, self.n, sm,
                                                        self.s.grid.pixel_m, sep_cal_scaled)[0]
