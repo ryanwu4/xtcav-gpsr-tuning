@@ -29,3 +29,8 @@ results/stageF/**/logs/
 results/stageF/**/inputs/
 results/stageF/**/tmp*/
 results/stageF/energy_lobes/
+# superseded real-data targets kept on disk as a local record (Ryan 11-04): the settle1 row rule (lost to the image
+# cut, 11-02) and the pooled-reference E331 targets (replaced by matched / none in the v2 treatment, e60b10e)
+results/stageD2/*/targets_rowref_clean_settle1.npz
+results/stageD3/*/targets_rowref_clean_settle1.npz
+results/stageE/*/targets_rowref_clean_streak0.6.npz
