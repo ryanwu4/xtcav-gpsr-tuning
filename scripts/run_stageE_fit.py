@@ -378,6 +378,19 @@ def state(models):
     return [{k: v.detach().cpu().tolist() for k, v in m.state_dict().items() if k in STATE_KEYS} for m in models]
 
 
+def init_states(paths):
+    """Single-session states from fit JSONs (best restart) or probe JSONs; the shared blur comes from the first."""
+    out = []
+    for p in paths:
+        d = json.loads(Path(p).read_text())
+        st = d["state"] if "state" in d else min(d["fits"], key=lambda q: q["final_img_loss"])["state"]
+        assert len(st) == 1, f"{p}: not a single-session state"
+        out.append(dict(st[0]))
+    for st in out[1:]:
+        st.pop("blur_u", None)
+    return out
+
+
 def load_state(models, st):
     for m, s in zip(models, st):
         bad = m.load_state_dict({k: torch.tensor(v, dtype=torch.float64) for k, v in s.items()}, strict=False)
@@ -453,6 +466,8 @@ def main():
     ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
     ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")
     ap.add_argument("--w-sep", type=float, default=W_SEP, help="weight of the E331 drive-witness separation term (0 = off)")
+    ap.add_argument("--init-state", nargs="+", default=None,
+                    help="one single-session fit or probe JSON per session (--sessions order); restart --seed0 starts there")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
@@ -467,6 +482,7 @@ def main():
            "n_particles": N_PARTICLES,
            "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME,
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
+           "init_state": args.init_state,
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
                     "gain_pivot": "BC14 centre", "nu_y_sigma": NU_Y_SIGMA, "windows": "BC14 feedback cut"},
            "fits": [],
@@ -474,7 +490,10 @@ def main():
     best = None
     for s in range(args.seed0, args.seed0 + args.restarts):
         cfg, cfg_d2, models, tgts, metas, runs_of = make_models(args.sessions, args.variant, "win", device, seed=s)
-        if s:
+        if args.init_state and s == args.seed0:
+            assert len(models) == 1 or args.variant == "B", "--init-state: one session or variant B"
+            load_state(models, init_states(args.init_state))
+        elif s:
             jitter(models, np.random.default_rng(1000 + s), args.variant)
         t0 = time.time()
         hist = fit_multi(models, tgts, cfg, cfg_d2, args.iters, args.variant, seed=s)
