@@ -316,3 +316,13 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Same pattern on c_b3w2 and the warm control, per run as well. The control is close to c_b3w2, so this says little yet about the from-scratch model.
   - Side checks: the fitted state is inside the Stage F rows' range (only L2PhaseSet at its upper edge on 5 / 793 steps). The nearest Stage F Bmad rows are as far from it (median 0.72 in u) as Stage F rows are from each other (0.66), so they can't test the local surrogate error; on them pred / truth 1.00. The fit's mean beam latent gives the same spacing as sampled latents (ratio 1.002). The energy-gated separation is ~1.23x the centroid spacing at the fitted state, so the surrogate eval (centroid spacing only) does not test the quantity the fit compares.
   - Not yet tested: whether the surrogate matches Bmad at the reset state (the Phase 0.5 stageF_e2e scans could test it without new Bmad runs, after mapping their settings into the 39-knob frame), and the image-shape check (stageE_fit_diag.py x-rms real vs model at the fitted vs reset state).
+- 11-05 11:36 F4 joint B on the warm control (E300+E331_B_F3b_fc, 3(b) flags, streak unbounded, 1 restart, 113 min). GPU 1 is now free; GPU 0's F4 branch waits for c_f_ema.
+
+  | fit | img | E300 fit TV | E331 fit TV | E331 held-out | sep | streak | L2 / L1 session | max pull |
+  |---|---|---|---|---|---|---|---|---|
+  | B_F3b (c_b3w2) | 0.337 | 0.712 | 0.693 | 0.748 | 1.03 | -37 % | +5.48 / -1.68 | +2.9 E331 Q5FF |
+  | B_F3b_vb10 (c_b3w2, +-10 %) | 0.351 | 0.711 | 0.760 | 0.818 | 1.03 | -8 % | +5.39 / -1.73 | -2.4 E331 Q3FF |
+  | B_F3b_fc (c_b3w2f) | 0.340 | 0.714 | 0.734 | 0.775 | 1.02 | -38 % | +5.54 / -1.49 | +3.35 E300 drive sigma_t |
+
+  - Same picture as E331 alone: the streak pull persists (-37.8 %), E300 unchanged, E331 slightly worse than on c_b3w2 (0.734 vs 0.693 fit TV).
+  - New: the E300 drive pulse length is pulled +3.35 sigma (1.17 -> ~2.2 ps), with no gain in E300 TV (0.714 vs 0.712). On c_b3w2 the E300 state used avg_t -1.85 / laser_timing +1.71 instead. The old rows have sigma_t 1.15-1.19 ps with d1 = d2; only the Stage F rows vary them apart (d1 1.10-2.30, d2 1.11-2.80 ps), and the control has 6x its old-row error on those rows. So treat this pull as a control artefact until c_f shows it. E331 pulse-length pulls stay small (W +0.45, D +0.59).
