@@ -292,3 +292,15 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Stage F val: 55.2 / -55.3 / 0.924 / 45.7, W sz 29 %; c_b3w2f 23.7 / -15.2 / 0.989 / 26.1, 23 %
   - Stage F test: 51.1 / -52.0 / 0.924 / 42.4, 29 %; c_b3w2f 21.2 / -12.2 / 0.992 / 28.2, 23 %
   - Old rows: the control holds them (old test pair delta 5.2 -> 6.0 is its only real loss). It recovers most of c_b3w2's separation deficit on the new box. Stage F errors are still ~6x the old rows' (MAE 21-24 vs 3.4-3.9 um), so 20 fine-tune epochs do not learn the new box. The scratch run (300 epochs) is the real test.
+- 11-05 09:42 F4 first result, E331 alone on the warm control (E331_F3b_fc, c_b3w2f_ema, 3(b) flags, streak UNBOUNDED, 1 restart, 92 min; summary via scripts/stageF_fit_summary.py, which reproduces the 3(b) table):
+
+  | fit | E331 | E331 held-out | sep | streak | L2 / L1 session | max pull |
+  |---|---|---|---|---|---|---|
+  | E331_F3b (c_b3w2) | 0.684 | 0.738 | 1.02 | -40 % | +5.47 / -1.66 | +3.2 Q5FF |
+  | E331_F3b_vb10 (c_b3w2, +-10 %) | 0.751 | 0.816 | 1.02 | -8 % | +5.38 / -1.72 | -3.2 Q3FF |
+  | E331_F3b_fc (c_b3w2f) | 0.723 | 0.761 | 1.02 | -40 % | +5.53 / -1.48 | -2.2 drive_fraction |
+
+  - img 0.291 (c_b3w2 0.285). The streak pull is NOT gone on the control: TCAV voltage -39.6 %, the same as c_b3w2. In the bunch frame the model separation is again ~1.0 / 0.6 ~ 1.7x the measured.
+  - Pulse lengths pulled +0.59 / +0.55 sigma (W 1.86 -> ~2.04, D 2.24 -> ~2.40 ps). Pulls are smaller overall (max 2.2 vs 3.2), and the FF-quad pulls drop (Q5FF +3.2 -> below 1).
+  - Not conclusive for Stage F. The control still has Stage F-row spacing MAE 21-24 um (6x its old-row error), and 20 fine-tune epochs keep it close to c_b3w2. The from-scratch c_f is the real test (~11-06).
+  - Open: Phase 0.5's free-anchor S2E (+5.75 deg L2 anchor) matched the measured separations to 10-20 % in 10 / 12 runs. This fit sits at L2 +5.5 with small pulls, yet its model separation is 1.7x. Either the surrogate departs from Bmad at the fitted state (unverified; no Bmad-at-fitted-state tool yet), or the streak pull serves something other than the separation (bunch durations: witness sigma_z error is 23 % on Stage F rows).
