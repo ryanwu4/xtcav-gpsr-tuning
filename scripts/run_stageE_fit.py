@@ -71,6 +71,7 @@ L1_SESSION_MU = {}                # --l1-session SESSION MU SIGMA (default: E331
 L2_SESSION = {}                   # --l2-session SESSION MU SIGMA
 VEFF_SIGMA = {}                   # --veff-sigma SESSION SIGMA (fractional TCAV voltage = streak calibration)
 VEFF_BOUND = {}                   # --veff-bound SESSION B: hard |fraction| <= B (Ryan 11-04, after the -40 % pull)
+FREEZE_RUN_L2 = set()             # --freeze-run-l2 SESSION: per-run L2 shifts fixed at 0, scan gains at 1 (Ryan 11-05)
 # E331 treatment after the 11-03 audit (Ryan 11-03; docs/stageE_log.md 15:50):
 #  - row correction only where the real side has a step-matched TCAV-off reference: the runs at 16035's
 #    L1 / PSDL setpoint and 16035 itself (targets variant 'matched'); all other runs neither side ('none');
@@ -291,6 +292,9 @@ def make_models(sessions, variant, mode, device, seed=0):
             m.attach_l2_session(*L2_SESSION[sname])
         if sname in VEFF_BOUND:
             m.veff_bound = VEFF_BOUND[sname]
+        if sname in FREEZE_RUN_L2:
+            m.l2_shift_deg.requires_grad_(False)
+            m.l2_gain_m1.requires_grad_(False)
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
     weights(tgts)
     tie(models, variant)
@@ -525,6 +529,8 @@ def main():
                     help="fit the session's TCAV voltage (streak calibration) with a fractional prior SIGMA")
     ap.add_argument("--veff-bound", nargs=2, action="append", default=[], metavar=("SESSION", "BOUND"),
                     help="hard bound on the session's fractional TCAV voltage (tanh), e.g. E331 0.10")
+    ap.add_argument("--freeze-run-l2", action="append", default=[], metavar="SESSION",
+                    help="fix the session's per-run L2 shifts at 0 and scan gains at 1 (session offsets still fitted)")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
@@ -539,6 +545,7 @@ def main():
         VEFF_SIGMA[sn] = float(sg)
     for sn, b in args.veff_bound:
         VEFF_BOUND[sn] = float(b)
+    FREEZE_RUN_L2.update(args.freeze_run_l2)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
     path = OUT / "fits" / f"{tag}.json"
@@ -549,7 +556,7 @@ def main():
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "init_state": args.init_state,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
-                              "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND,
+                              "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
