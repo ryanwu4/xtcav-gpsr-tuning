@@ -5,7 +5,8 @@ that state. Each finished row's Bmad XTCAVF beam (all particles; drive = the hea
 SAME back-drift, segment, beam-frame render, row correction, blur and anchoring as the surrogate's beam
 (ForwardModel.forward_full with the beam swapped in), at the state's fitted streak and at the nominal streak
 (veff_frac 0). Per row, for the target sign: the energy-gated separation [bunch um] of surrogate / Bmad / measured,
-image TV vs the real target (surrogate, Bmad) and between them, image x-rms (time axis) of the three, and the
+image TV vs the real target (surrogate, Bmad) and between them, image x-rms (time axis) of the three, whole and per
+energy band ([low-y, high-y] = [witness, drive] in the model frame; stageE_fit_diag.band_xrms), and the
 centroid spacing cz_d - cz_w (Bmad h5, surrogate fit beam).
 
   CUDA_VISIBLE_DEVICES=1 PYTHONPATH=$PWD/src python scripts/stageF_score_bmad_probe.py s2e_probe_E331_fc [--selftest]
@@ -21,6 +22,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_stageE_fit as F  # noqa: E402
+from stageE_fit_diag import band_xrms  # noqa: E402
 from stageF_make_bmad_probe import reset  # noqa: E402
 from twobunch_cnf.properties import inter_bunch  # noqa: E402
 from xtcav_gpsr_tuning.convert import cloud_to_beam  # noqa: E402
@@ -97,7 +99,8 @@ def score_row(m, t, i, h5, meas_sep):
     real = t["images"][s, i]
     beam, qd, qw, sp_b = bmad_beam(m, h5)
     rec = {"slot": s, "sep_meas_um": meas_sep, "spacing_bmad_um": 1e6 * sp_b, "spacing_cnf_um": 1e6 * cnf_spacing(m, i),
-           "q_drive_nC": float(qd.sum() * 1e9), "q_witness_nC": float(qw.sum() * 1e9), "xrms_real": float(xrms(real))}
+           "q_drive_nC": float(qd.sum() * 1e9), "q_witness_nC": float(qw.sum() * 1e9), "xrms_real": float(xrms(real)),
+           "band_xrms_real": band_xrms(real.cpu())}
     v0 = m.veff_frac.detach().clone() if getattr(m, "veff_frac", None) is not None else None
     for tag in ("fit", "nom"):
         if tag == "nom" and v0 is not None:
@@ -108,7 +111,8 @@ def score_row(m, t, i, h5, meas_sep):
         rec.update({f"sep_cnf_{tag}": float(cs[s, 0]), f"sep_bmad_{tag}": float(bs[s, 0]),
                     f"tv_cnf_{tag}": float((ci - real).abs().sum()), f"tv_bmad_{tag}": float((bi - real).abs().sum()),
                     f"tv_cnf_bmad_{tag}": float((ci - bi).abs().sum()),
-                    f"xrms_cnf_{tag}": float(xrms(ci)), f"xrms_bmad_{tag}": float(xrms(bi))})
+                    f"xrms_cnf_{tag}": float(xrms(ci)), f"xrms_bmad_{tag}": float(xrms(bi)),
+                    f"band_xrms_cnf_{tag}": band_xrms(ci.cpu()), f"band_xrms_bmad_{tag}": band_xrms(bi.cpu())})
     if v0 is not None:
         m.veff_frac.copy_(v0)
     return rec
@@ -126,6 +130,11 @@ def selftest(device):
           f"off {float((off - off_b).abs().max()):.2e}, sep {float((sep - sep_b).abs().max()):.2e} um")
 
 
+def nanmed(v):
+    v = [x for x in v if np.isfinite(x)]
+    return float(np.median(v)) if v else None
+
+
 def summary(recs):
     def med(f):
         v = [f(r) for r in recs]
@@ -138,6 +147,8 @@ def summary(recs):
                for tag in ("fit", "nom")},
             **{f"xrms_{w}_over_real_{tag}": med(lambda r, w=w, tag=tag: r[f"xrms_{w}_{tag}"] / r["xrms_real"])
                for w in ("cnf", "bmad") for tag in ("fit", "nom")},
+            **{f"band{b}_xrms_{w}_over_real_{tag}": nanmed([r[f"band_xrms_{w}_{tag}"][b] / r["band_xrms_real"][b] for r in recs])
+               for b in (0, 1) for w in ("cnf", "bmad") for tag in ("fit", "nom")},
             "spacing_cnf_over_bmad": med(lambda r: r["spacing_cnf_um"] / r["spacing_bmad_um"])}
 
 

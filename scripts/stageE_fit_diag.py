@@ -38,6 +38,20 @@ def rms(im, axis):
     return torch.sqrt((p * (x - c) ** 2).sum(-1, keepdim=True) / w).squeeze(-1)
 
 
+def band_xrms(img):
+    """[low-y, high-y] x-rms [px] of the two energy bands of one image (ny, nx): the y (energy) projection, smoothed
+    2 px, split at its minimum between its two most prominent peaks (the separation feature's split); NaN without
+    two peaks. Each lobe's streak length, which the whole-image x-rms mixes with the separation."""
+    from scipy import ndimage, signal
+    py = ndimage.gaussian_filter1d(img.sum(-1).numpy().astype(float), 2.0)
+    pks = signal.find_peaks(py)[0]
+    if len(pks) < 2:
+        return [float("nan")] * 2
+    a, b = np.sort(pks[np.argsort(signal.peak_prominences(py, pks)[0])[::-1][:2]])
+    cut = a + int(np.argmin(py[a:b + 1]))
+    return [float(rms(img[sl][None], -2)[0]) for sl in (slice(0, cut + 1), slice(cut + 1, None))]
+
+
 @torch.no_grad()
 def main():
     ap = argparse.ArgumentParser()
@@ -78,7 +92,8 @@ def main():
                          "window": r["window"], "heldout": r["heldout"],
                          "tv": (model - real).abs().sum((-2, -1)).tolist(),
                          "xrms_real": rms(real, -2).tolist(), "xrms_model": rms(model, -2).tolist(),
-                         "yrms_real": rms(real, -1).tolist(), "yrms_model": rms(model, -1).tolist()}
+                         "yrms_real": rms(real, -1).tolist(), "yrms_model": rms(model, -1).tolist(),
+                         "band_xrms_real": [band_xrms(im) for im in real], "band_xrms_model": [band_xrms(im) for im in model]}
         w = [steps.index(st) for st in r["window"] if st in steps]
         pick = [w[0], w[len(w) // 2], w[-1]] if w else []
         keep[r["run"]] = [(steps[j], meta[idx[j]]["scan_deg"], real[j].numpy(), model[j].numpy(),
@@ -91,6 +106,11 @@ def main():
                                    for st in d["window"] if st in d["steps"]])) for run, d in res.items()}
     print("model / measured x-rms, fitted-window median per run: "
           + "  ".join(f"{run} {v:.2f}" for run, v in ratio.items()) + f"  | median over runs {np.median(list(ratio.values())):.2f}")
+    for b, lab in ((0, "low-y"), (1, "high-y")):
+        br = {run: np.nanmedian([d["band_xrms_model"][d["steps"].index(st)][b] / d["band_xrms_real"][d["steps"].index(st)][b]
+                                 for st in d["window"] if st in d["steps"]]) for run, d in res.items()}
+        print(f"model / measured {lab} band x-rms, fitted-window median per run: "
+              + "  ".join(f"{run} {v:.2f}" for run, v in br.items()) + f"  | median over runs {np.nanmedian(list(br.values())):.2f}")
     tag = f"{fit['tag']}_s{f['seed']}" + ("_nom" if a.nominal_streak else "") + ("_reset" if a.reset else "")
     out = E.OUT / "diag"
     out.mkdir(parents=True, exist_ok=True)
