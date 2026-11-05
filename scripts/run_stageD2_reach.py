@@ -119,7 +119,10 @@ ARMS["A1calgfr_B"] = {**ARMS["A1calgr_B"], "l2_gain_fixed": 1.065}
 ARMS["W1calgr_B"] = {**ARMS["W1calg_B"], "blur": True}
 ARMS["W1calgfr_B"] = {**ARMS["W1calgr_B"], "l2_gain_fixed": 1.065}
 CFG_EW2 = REPO / "configs" / "fit_stageEW2_15673.yaml"  # = CFG_D2W on the Stage E wide-box-2 bundle
-CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "xtcav23": CFG_D}
+CFG_FC = REPO / "configs" / "fit_stageF_ctrl_15673.yaml"  # = CFG_EW2 on the Stage F warm-start control (c_b3w2f_ema)
+CFG_F = REPO / "configs" / "fit_stageF_15673.yaml"        # = CFG_EW2 on the Stage F from-scratch bundle (c_f_ema)
+CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F,
+        "xtcav23": CFG_D}
 TARGET_FILES = {"deployed": None,  # the Stage D targets.npz (config targets_npz)
                 "clean": "results/stageD2/15673/targets_rowref_clean.npz",
                 "none": "results/stageD2/15673/targets_rowref_none.npz"}

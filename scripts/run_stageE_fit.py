@@ -50,7 +50,13 @@ REPO = D3.REPO
 OUT = REPO / "results" / "stageE"
 MC = D3.MC
 CHARGE_KEY, DELAY_KEY = "distgen:total_charge:value", "distgen:t_dist:dists:d2:avg_t:value"
-SESSION_KNOBS_A = (CHARGE_KEY, DELAY_KEY)
+# Stage F bundles (39 knobs): separate witness / drive laser pulse lengths replace sigma_t_ps (fitted per session,
+# Ryan 11-04: prior N(centre, 0.3 ps); E331 at the TCAV0-matched lengths, E300 at golden, no E300 pulse data);
+# Q6EkG held at the bundle baseline (the same fitted DOFs as the 37-knob fits otherwise).
+SIGT_W, SIGT_D = "distgen:t_dist:dists:d1:sigma_t:value", "distgen:t_dist:dists:d2:sigma_t:value"
+SIGT_CENTRE_PS = {"E300": (1.17, 1.17), "E331": (1.86, 2.24)}
+SIGT_SIGMA_PS = 0.3
+SESSION_KNOBS_A = (CHARGE_KEY, DELAY_KEY, SIGT_W, SIGT_D)
 E331_CAL_SCALED = 14.19           # logbook 05-01 07:52 (1035 um/deg)
 E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
 SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
@@ -159,10 +165,13 @@ def build(session, runs, setup_s, cfg, mode, device):
         cfg_r = {**cfg, "machine_config": MC.format(r["dataset"]),
                  "l1_anchor_deg": float(mc["L1_anchor_deg"]), "l2_ref_deg": r["l2_ref"]}
         base = conditioning(setup_s, cfg_r) if not SMOKE else _cond_subset(setup_s, cfg_r, mc, r)
+        keys = setup_s.norm["knob_keys"]
         if session == "E331":
-            keys = setup_s.norm["knob_keys"]
             base[:, keys.index(CHARGE_KEY)] = _u(setup_s.norm, CHARGE_KEY, E331_CHARGE_PC)
             base[:, keys.index(DELAY_KEY)] = _u(setup_s.norm, DELAY_KEY, r["separation_ps"])
+        if SIGT_W in keys:
+            for k, v in zip((SIGT_W, SIGT_D), SIGT_CENTRE_PS[session]):
+                base[:, keys.index(k)] = _u(setup_s.norm, k, v)
         steps = list(range(base.shape[0])) if mode == "full" else r["window"]
         if SMOKE:                 # code-path check before the widened surrogate exists
             j2 = setup_s.norm["knob_keys"].index("L2PhaseSet")
@@ -233,19 +242,42 @@ def weights(tgts):
         t["off_weights"] = (ofmed / t["off_floors"].clamp_min(ofmed)).nan_to_num(0.0)
 
 
-MODEL = D3.MODEL                  # --model: cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)
+MODEL = D3.MODEL                  # --model: cnf_wide (c_b3w_ema), cnf_wide2 (c_b3w2_ema), cnf_f_ctrl, cnf_f
+
+
+def fit_knob_names(keys):
+    """The fitted knobs: ALL31, with sigma_t_ps replaced by the two pulse lengths on a Stage F bundle."""
+    if SIGT_W not in keys:
+        return list(ALL31)
+    return [k for k in ALL31 if k != "sigma_t_ps"] + [SIGT_W, SIGT_D]
+
+
+def center_bounds(s, base):
+    """Pulse-length bounds about the session's own centre (base row), so u = base + delta spans exactly the box
+    (subset_setup bounds about the bundle baseline: E331's centre would sit 0.07 ps above its lower wall)."""
+    f = float(s.bound_norm[0]) / 0.5
+    lo, hi = s.bound_lo.clone(), s.bound_hi.clone()
+    for k in (SIGT_W, SIGT_D):
+        if k in s.fit_knobs:
+            j = s.fit_knobs.index(k)
+            u = float(base[0, s.knob_index[j]])
+            lo[j], hi[j] = f * u, f * (1.0 - u)
+    s.bound_lo, s.bound_hi = lo, hi
+    return s
 
 
 def make_models(sessions, variant, mode, device, seed=0):
     cfg, setup, _ = get_setup(MODEL, device)
     cfg = {**cfg, "n_particles": N_PARTICLES}
     cfg_d2 = yaml.safe_load(D3.CFG_D2.read_text())
+    cfg_d2["sigma_phys"] = {**cfg_d2["sigma_phys"], SIGT_W: SIGT_SIGMA_PS, SIGT_D: SIGT_SIGMA_PS}
+    names = fit_knob_names(setup.norm["knob_keys"])
     models, tgts, metas, runs_of = [], [], [], []
     for sname in sessions:
         runs = SESSIONS[sname]()
         s_setup = session_setup(setup, sname)
         base, ridx, scan, tgt, meta, rc = build(sname, runs, s_setup, cfg, mode, device)
-        s = subset_setup(s_setup, ALL31, cfg_d2)
+        s = center_bounds(subset_setup(s_setup, names, cfg_d2), base)
         m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                          fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
@@ -478,7 +510,7 @@ def main():
     ap.add_argument("--subset-tail", type=float, default=SUBSET_TAIL, help="last fraction of iterations on all steps")
     ap.add_argument("--targets-tag", default="_streak0.6", help="E300 targets suffix ('' = the D3 targets)")
     ap.add_argument("--tag", default=None)
-    ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema) or cnf_wide2 (c_b3w2_ema)")
+    ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema), cnf_wide2 (c_b3w2_ema), cnf_f_ctrl (c_b3w2f_ema), cnf_f (c_f_ema)")
     ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
     ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
     ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")
@@ -517,7 +549,9 @@ def main():
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "init_state": args.init_state,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
-                              "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND},
+                              "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND,
+                              "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
+                                                   "note": "Stage F bundles only (pulls list them)"}},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
                     "gain_pivot": "BC14 centre", "nu_y_sigma": NU_Y_SIGMA, "windows": "BC14 feedback cut"},
            "fits": [],
