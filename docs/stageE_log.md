@@ -249,3 +249,20 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Runs that pay for the bound: 16029 0.76 -> 0.92, 16028 0.62 -> 0.76, 16034 0.86 -> 0.96 (the most negative L1 / the last PSDL).
   - About 80 % of the image-loss improvement survives with a physical streak scale: the anchor offset + session priors carry the fix, not the streak. The Stage F surrogate (its S2E matches with ratio ~1.0 after the anchor) should need neither the streak nor the delay pull.
 - 11-04 ~16:50 bounded joint B (E300+E331_B_F3b_vb10, streak +-10 %): img 0.351 (E300 0.606, E331 0.302; unbounded 0.610 / 0.285, B_v2 0.609 / 0.434). Same pattern as E331 alone: E300 untouched, most of the E331 gain survives the bound.
+- 11-04 ~18:05 3(b) summary on c_b3w2 (median per-run TV over the fitted windows; E331 held-out; E331 separation model / measured; E331 streak; max pull):
+
+  | fit | E300 | E331 | E331 held-out | sep | streak | max pull |
+  |---|---|---|---|---|---|---|
+  | E331_v2 (11-03) | - | 1.044 | 1.154 | - | fixed | 9.0 |
+  | E331_F3b | - | 0.684 | 0.738 | 1.02 | -40 % | 3.2 |
+  | E331_F3b_vb10 | - | 0.751 | 0.816 | 1.02 | -8 % | 3.2 |
+  | B_v2 | 0.713 | 1.077 | 1.193 | - | fixed | 7.8 |
+  | B_F3b | 0.712 | 0.693 | 0.748 | 1.03 | -37 % | 2.9 |
+  | B_F3b_vb10 | 0.711 | 0.760 | 0.818 | 1.03 | -8 % | 2.4 |
+  | A_v2 | 0.819 | 1.070 | 1.214 | - | fixed | 8.9 |
+  | A_F3b | 0.818 | 0.722 | 0.737 | 1.05 | -34 % | 2.4 |
+  | A_F3b_vb10 | 0.822 | 0.780 | 0.797 | 1.06 | -9 % | 3.7 |
+
+  - Conclusions on the old surrogate: the E331 session L2 offset (+5.1..+5.5 deg fitted) is the fix. E331 fits at E300's level in every variant, held-out steps included. E300 is untouched by it. With a physical streak scale (bounded) ~80 % of the gain remains.
+  - The shared state (A) still costs E300 ~0.1 TV vs B, as before.
+  - The unbounded streak pull (-34..-40 %) is c_b3w2's leftover separation excess; the Stage F surrogate should remove it (test there with the bound off).
