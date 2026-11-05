@@ -442,6 +442,26 @@ def init_states(paths):
     return out
 
 
+def configure_from_fit(d):
+    """Set this module's settings as the fit that wrote the fit JSON `d` had them (model, frame, session priors,
+    streak bound, frozen per-run L2, E300 windows), so make_models + load_state rebuild its models (diagnostics)."""
+    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP
+    MODEL, RUN_GAIN, BEAM_FRAME = d["model"], d["run_gain"], d.get("beam_frame", False)
+    N_PARTICLES, CHUNK, W_SEP = d["n_particles"], d["chunk"], d.get("sep_term", {}).get("w_sep", W_SEP)
+    tags, win = d.get("targets_tag_e300", "_streak0.6"), d.get("e300_windows", "step_selection.json")
+    SESSIONS["E300"] = lambda: e300_runs(tags, win)
+    sp = d.get("session_priors", {})
+    L2_SESSION.clear(), L1_SESSION_MU.clear(), VEFF_SIGMA.clear(), VEFF_BOUND.clear(), FREEZE_RUN_L2.clear()
+    L2_SESSION.update({k: tuple(v) for k, v in sp.get("l2", {}).items()})
+    if "l1" in sp:
+        L1_SESSION_SIGMA.clear()
+        for k, (mu, sg) in sp["l1"].items():
+            L1_SESSION_MU[k], L1_SESSION_SIGMA[k] = mu, sg
+    VEFF_SIGMA.update(sp.get("veff_sigma", {}))
+    VEFF_BOUND.update(sp.get("veff_bound", {}))
+    FREEZE_RUN_L2.update(sp.get("freeze_run_l2", []))
+
+
 def load_state(models, st):
     for m, s in zip(models, st):
         bad = m.load_state_dict({k: torch.tensor(v, dtype=torch.float64) for k, v in s.items()}, strict=False)

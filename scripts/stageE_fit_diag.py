@@ -3,12 +3,16 @@
 Per streaked run and step (target slot only): image TV, and the streak length (x-rms, time axis) and
 height (y-rms, energy axis) of model and measured image. Figure 1: measured / model images at the
 first, middle and last fitted step of every run. Figure 2: x-rms vs scan, fitted window shaded.
-CPU only (GPU 0 runs the queue).
+CPU by default (--device cuda to run beside a fit). The fit's settings (model, frame, session priors, streak bound) come from its
+JSON (run_stageE_fit.configure_from_fit). --nominal-streak renders at the nominal TCAV voltage (veff_frac 0);
+--reset zeroes the knob pulls, per-run L2 / L1 shifts and scan gains (session offsets kept) (stageE_log 11-05).
+Prints the median model / measured x-rms over each run's fitted-window steps.
 
   CUDA_VISIBLE_DEVICES="" PYTHONPATH=$PWD/src ~/miniconda3/envs/slac-rl/bin/python \
-      scripts/stageE_fit_diag.py results/stageE/fits/E331_w2.json [seed]
--> results/stageE/diag/<tag>_s<seed>.{json,png}, <tag>_s<seed>_xrms.png
+      scripts/stageE_fit_diag.py results/stageE/fits/E331_w2.json [--seed S] [--nominal-streak] [--reset]
+-> results/stageE/diag/<tag>_s<seed>[_nom][_reset].{json,png}, ..._xrms.png
 """
+import argparse
 
 import json
 import os
@@ -36,15 +40,28 @@ def rms(im, axis):
 
 @torch.no_grad()
 def main():
-    fit = json.loads(Path(sys.argv[1]).read_text())
-    E.MODEL, E.RUN_GAIN, E.BEAM_FRAME = fit["model"], fit["run_gain"], fit.get("beam_frame", False)
-    f = (min(fit["fits"], key=lambda q: q["final_img_loss"]) if len(sys.argv) < 3
-         else next(q for q in fit["fits"] if q["seed"] == int(sys.argv[2])))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("fit")
+    ap.add_argument("--seed", type=int, default=None, help="restart (default: the best)")
+    ap.add_argument("--nominal-streak", action="store_true", help="render at veff_frac = 0")
+    ap.add_argument("--reset", action="store_true", help="zero knob pulls, per-run L2 / L1 shifts, scan gains")
+    ap.add_argument("--device", default="cpu")
+    a = ap.parse_args()
+    fit = json.loads(Path(a.fit).read_text())
+    E.configure_from_fit(fit)
+    f = (min(fit["fits"], key=lambda q: q["final_img_loss"]) if a.seed is None
+         else next(q for q in fit["fits"] if q["seed"] == a.seed))
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "32")))
-    _, _, models, tgts, metas, runs_of = E.make_models(fit["sessions"], fit["variant"], "full", "cpu", seed=f["seed"])
+    _, _, models, tgts, metas, runs_of = E.make_models(fit["sessions"], fit["variant"], "full", a.device, seed=f["seed"])
     E.load_state(models, f["state"])
     k = fit["sessions"].index("E331")
     m, t, meta, runs = models[k], tgts[k], metas[k], runs_of[k]
+    if a.reset:
+        for p in (m.delta_raw, m.l2_shift_deg, m.l1_shift_deg, m.l2_gain_m1, getattr(m, "delta_sess_raw", None)):
+            if p is not None:
+                p.zero_()
+    if a.nominal_streak and getattr(m, "veff_frac", None) is not None:
+        m.veff_frac.zero_()
     res, keep = {}, {}
     for r in runs:
         if r["off_only"]:
@@ -55,7 +72,7 @@ def main():
         for lo in range(0, len(idx), E.CHUNK):
             imgs, _, _ = m.forward_full(rows=idx[lo:lo + E.CHUNK])
             model.append(imgs[s])
-        model, real = torch.cat(model), t["images"][s, idx]
+        model, real = torch.cat(model).cpu(), t["images"][s, idx].cpu()
         steps = [meta[i]["step"] for i in idx]
         res[r["run"]] = {"slot": s, "steps": steps, "scan": [meta[i]["scan_deg"] for i in idx],
                          "window": r["window"], "heldout": r["heldout"],
@@ -70,7 +87,11 @@ def main():
         wt = [d["tv"][steps.index(st)] for st in r["window"] if st in steps]
         print(f"{r['run']} slot{s}: window TV {np.mean(wt):.3f}; x-rms real/model at window "
               f"{', '.join(f'{d['xrms_real'][j]:.0f}/{d['xrms_model'][j]:.0f}' for j in pick)} px", flush=True)
-    tag = f"{fit['tag']}_s{f['seed']}"
+    ratio = {run: float(np.median([d["xrms_model"][d["steps"].index(st)] / d["xrms_real"][d["steps"].index(st)]
+                                   for st in d["window"] if st in d["steps"]])) for run, d in res.items()}
+    print("model / measured x-rms, fitted-window median per run: "
+          + "  ".join(f"{run} {v:.2f}" for run, v in ratio.items()) + f"  | median over runs {np.median(list(ratio.values())):.2f}")
+    tag = f"{fit['tag']}_s{f['seed']}" + ("_nom" if a.nominal_streak else "") + ("_reset" if a.reset else "")
     out = E.OUT / "diag"
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tag}.json").write_text(json.dumps(res, indent=1))
