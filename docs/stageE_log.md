@@ -248,3 +248,4 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Pulls: Q3FF -3.2, delay -2.85, drive_fraction -2.05, S2EL -1.79 sigma: without the streak lever the fit shortens the cathode delay, the direction of the old S2E's ~1.3x separation excess left after the anchor shift.
   - Runs that pay for the bound: 16029 0.76 -> 0.92, 16028 0.62 -> 0.76, 16034 0.86 -> 0.96 (the most negative L1 / the last PSDL).
   - About 80 % of the image-loss improvement survives with a physical streak scale: the anchor offset + session priors carry the fix, not the streak. The Stage F surrogate (its S2E matches with ratio ~1.0 after the anchor) should need neither the streak nor the delay pull.
+- 11-04 ~16:50 bounded joint B (E300+E331_B_F3b_vb10, streak +-10 %): img 0.351 (E300 0.606, E331 0.302; unbounded 0.610 / 0.285, B_v2 0.609 / 0.434). Same pattern as E331 alone: E300 untouched, most of the E331 gain survives the bound.
