@@ -105,3 +105,26 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - FF aperture losses, MFFF -> XTCAVF (scripts/stageG_ff_losses.py, full block): 3 % of rows lose anything, 1.5 % > 0.1 %, 0.6 % > 1 %, max 28.5 %; mean 7.3e-4.
   - By region: measured-core rows (1920) mean 1.9e-6, 0.1 % of them > 0.1 %; measured with the mover tail (480) 1.0 % > 0.1 %; golden core (480) 3.7 %; golden with the mover tail (120) 16.7 %.
   - The rows the fits sit in lose essentially nothing; the losses are in the golden-sextupole rows, worst with the +-1.5 mm mover tail.
+
+## 11-06 09:10-09:45 BC20 fine-tune, c_f done; probe moments of all four
+- BC20 fine-tune (GPU 1, 07:11-09:10, 20 epochs at 2e-5 from c_g_early_ema on pool + block; block roles 2730 train / 270 val): val loss 3.97 -> 3.48, paired delta 9.96 um (best epoch 14), spacing MAE 4.0 -> 2.97 um. Exported models/c_g_bc20_ema.
+  - The five new inputs are now distinct in its first layers (pairwise relative column difference 0.10-0.85 in encoder.0, 0.6-3.4 in t_full_head.0; feas_head.0 only 0.02-0.09). Their encoder columns stay small (0.03-0.05 vs a median 0.72).
+- c_f (old XTCAVF frame, 300 epochs from scratch on the Stage F pool, 06:23 11-05 -> 09:41): val loss 2.36, paired delta 10.53 um (best epoch 173), old spacing MAE 2.51 um. Exported models/c_f_ema (09:41).
+- Bmad probe moments, surrogate / Bmad (237 rows each; c_f scored by hand 09:42, GPU 0):
+
+| probe set | model | drive rms | witness rms | witness robust | witness core90 | spacing |
+|---|---|---|---|---|---|---|
+| fc | c_b3w2f_ema (warm control) | 0.97 | 0.61 | 0.65 | 0.62 | 0.97 |
+| fc | c_g_early_ema | 1.01 | 0.73 | 0.81 | 0.77 | 0.97 |
+| fc | c_g_bc20_ema | 1.00 | 0.81 | 0.90 | 0.86 | 0.97 |
+| fc | c_f_ema (scratch, XTCAVF) | 0.95 | 0.91 | 0.99 | 0.95 | 1.02 |
+| fc_reset | c_b3w2f_ema | 0.94 | 0.65 | 0.68 | 0.67 | 1.01 |
+| fc_reset | c_g_early_ema | 0.97 | 0.70 | 0.75 | 0.73 | 1.01 |
+| fc_reset | c_g_bc20_ema | 0.97 | 0.76 | 0.83 | 0.80 | 1.01 |
+| fc_reset | c_f_ema | 0.97 | 0.92 | 0.99 | 0.95 | 1.00 |
+| frz | c_b3w2f_ema | 1.03 | 0.70 | 0.71 | 0.70 | 0.97 |
+| frz | c_g_early_ema | 1.09 | 0.86 | 0.88 | 0.87 | 0.98 |
+| frz | c_g_bc20_ema | 1.08 | 0.93 | 0.94 | 0.94 | 0.98 |
+| frz | c_f_ema | 0.97 | 0.95 | 1.01 | 0.98 | 1.02 |
+
+- Reading: the short witness is a property of the warm-start lineage, not of the output plane. Each further stretch of training on the C_B3 lineage lengthens it (0.61 -> 0.73 -> 0.81 on fc), and c_f, trained from scratch in the old frame, gets it within 5-9 % in rms and 1 % in robust width. So the from-scratch MFFF model (c_g_scratch, starting now on GPU 0) is the one to expect the witness right in the new frame; c_g_bc20 still carries 7-24 % of the bias.
