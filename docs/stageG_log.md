@@ -63,3 +63,16 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - From-scratch MFFF model: yes, preempting queue F4 on GPU 0. scripts/stageG_scratch.sh runs once the merged pool exists and c_f has exported (~08:40): MFFF scaler (stageG_scratch_norm.py; the warm-start scaler is XTCAVF's: x std 3x larger, x' 2x smaller than at MFFF), then 300 epochs at lr 1e-4 (the c_f recipe), export c_g_scratch_ema, probe moments and the bounded fits on GPU 0.
   - F4 stopped (it only waited for c_f). Its c_f unbounded pair moved to scripts/stageG_f4_after.sh, on GPU 1 after the block chain.
 - Recipes kept: early model 40 epochs at 5e-5; BC20 fine-tune 20 epochs at 2e-5.
+
+## 11-06 01:23 early MFFF model trained and scored
+- Training (GPU 1, 21:28-01:23, 40 epochs at lr 5e-5): val loss 8.5 -> 3.06, paired delta 10.28 um (best epoch 38), old-campaign spacing MAE 2.98 um (MFFF truth). Exported as models/c_g_early_ema (01:24).
+- Bmad probe moments (s2e_probe_E331_fc, 237 rows, at XTCAVF through each row's FF stretch), surrogate / Bmad:
+
+| probe set | model | drive rms | witness rms | witness robust | witness core90 | spacing |
+|---|---|---|---|---|---|---|
+| fc | c_b3w2f_ema (control) | 0.97 | 0.61 | 0.65 | 0.62 | 0.97 |
+| fc | c_g_early_ema | 1.01 | 0.73 | 0.81 | 0.77 | 0.97 |
+| fc_reset | c_b3w2f_ema (control) | 0.94 | 0.65 | 0.68 | 0.67 | 1.01 |
+| fc_reset | c_g_early_ema | 0.97 | 0.70 | 0.75 | 0.73 | 1.01 |
+
+- Reading: the witness is still ~0.7x Bmad's length; better than the control by 0.05-0.12 in rms and 0.07-0.16 in robust width, with drive and spacing unchanged. Caveat: the early model is also 40 epochs past its warm start on the same rows, so the gain is not attributable to the plane alone (no XTCAVF-frame fine-tune control was run).
