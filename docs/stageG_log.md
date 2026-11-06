@@ -185,4 +185,4 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Largest pulls: drive_fraction -2.6, cathode truncation radius -2.0, L0B phase +1.8, Q3FF -1.7, gun phase -1.4, L1 energy -1.3, L0B energy -1.3. Sextupoles small.
 - GPU 1 moved on to the same model's E331 fit, streak bounded (E331_F3b_f_vb10), at 14:55.
 
-- 14:57: the session restarted and the harness marked the chain shells stopped. The processes are fine: training (pid 85617), the GPU 1 queue (on E331_F3b_f_vb10, pid 164925) and stageG_scratch200_after.sh (pid 164759) all running.
+- 14:57: a second Claude Code instance (`claude --continue`, pid 165168) attached to this conversation; from its side the chain shells look stopped. They were not: they belong to the original instance (pid 2232972, tmux), which is still running them. The processes are fine: training (pid 85617), the GPU 1 queue (on E331_F3b_f_vb10, pid 164925) and stageG_scratch200_after.sh (pid 164759) all running.
