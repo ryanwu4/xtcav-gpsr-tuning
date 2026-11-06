@@ -64,8 +64,8 @@ SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
 # "cnf": surrogate inputs (base-row value, prior sigma); "ff": the MFFF -> XTCAVF segment settings (value, sigma).
 # E300 = the 04-15 TEST_15668 supply readbacks (facet2-twobunch-rl-deploy pvs.MAGNETS_IN_DAQ), sigma 1 % (correctors
 # 0.01 kG.m). E331 has no S20 readbacks: the FF quads from the 05-01 06:40 printout (sigma 3 %), the rest at the 04-15
-# readbacks, wide: S1EL / S2EL 300 kG, correctors 0.05 kG.m (Ryan); S3EL 10 %, L/R differences 150 kG, launch quads 5 %
-# (assumptions).
+# readbacks, wide: S1EL / S2EL 300 kG, correctors 0.05 kG.m, launch quads 10 % (Ryan 11-05); S3EL 10 %, L/R
+# differences 150 kG (assumptions Ryan kept).
 _S20_0415 = {"S1ELkG": 1400.0248, "S2ELkG": -3199.927, "S3ELkG": -1150.0273,
              "S1ER_dkG": 1399.9952 - 1400.0248, "S2ER_dkG": -3196.3857 + 3199.927, "S3ER_dkG": -1149.9828 + 1150.0273,
              "Q19851kG": -63.763686, "Q19871kG": 42.499735}
@@ -75,7 +75,7 @@ _FF_E331_0640 = {**_FF_0415, "Q5FFkG": -72.19, "Q4FFkG": -81.25, "Q3FFkG": 99.23
 S20 = {
     "E300": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (14.0, 32.0, 11.5, 14.0, 32.0, 11.5, 0.64, 0.42))},
              "ff": {k: (v, s) for (k, v), s in zip(_FF_0415.items(), (0.72, 0.81, 0.99, 0.01, 0.01, 0.01, 0.01))}},
-    "E331": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (300.0, 300.0, 115.0, 150.0, 150.0, 150.0, 3.2, 2.1))},
+    "E331": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (300.0, 300.0, 115.0, 150.0, 150.0, 150.0, 6.4, 4.25))},
              "ff": {k: (v, s) for (k, v), s in zip(_FF_E331_0640.items(), (2.17, 2.44, 2.98, 0.05, 0.05, 0.05, 0.05))}},
 }
 MFFF_NEW = ("S1ER_dkG", "S2ER_dkG", "S3ER_dkG", "Q19851kG", "Q19871kG")

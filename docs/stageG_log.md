@@ -56,3 +56,10 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
   - scripts/stageG_queue_early.sh (GPU 1, after the early training): export c_g_early_ema, probe moments, E331_G_early_vb10, then E300+E331_B_G_early_vb10.
   - scripts/stageG_after_block.sh (after the block, ~06:15): preprocess, truth, merge; after the early queue, fine-tune 20 epochs at lr 2e-5 (the C_B3 fine-tune recipe) -> c_g_bc20_ema; probe moments; E331_G_bc20_vb10, E300+E331_B_G_bc20_vb10; then the c_f bounded pair.
   - Queue F5 stopped 22:05 (it only waited to put that c_f pair on GPU 1, which the MFFF work preempts). F4 (GPU 0, c_f unbounded fits after c_f exports) is unchanged.
+
+## 11-05 ~22:15 interview round 3 (Ryan) and the GPU plan
+- E331 launch-quad priors widened to 10 % (today's 871 is then a 1-sigma departure); kept S3EL 10 % and the L/R differences 150 kG.
+- FF aperture losses: accept and track (scripts/stageG_ff_losses.py). First 220 block rows: 97 % lose nothing between MFFF and XTCAVF, 1.8 % lose > 0.1 %, 0.5 % lose > 1 % (max 24 %). The losses sit in the +-1.5 mm mover-tail rows (and a few golden-region rows); the measured-region core rows, where the fits sit, lose none.
+- From-scratch MFFF model: yes, preempting queue F4 on GPU 0. scripts/stageG_scratch.sh runs once the merged pool exists and c_f has exported (~08:40): MFFF scaler (stageG_scratch_norm.py; the warm-start scaler is XTCAVF's: x std 3x larger, x' 2x smaller than at MFFF), then 300 epochs at lr 1e-4 (the c_f recipe), export c_g_scratch_ema, probe moments and the bounded fits on GPU 0.
+  - F4 stopped (it only waited for c_f). Its c_f unbounded pair moved to scripts/stageG_f4_after.sh, on GPU 1 after the block chain.
+- Recipes kept: early model 40 epochs at 5e-5; BC20 fine-tune 20 epochs at 2e-5.

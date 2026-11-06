@@ -124,7 +124,8 @@ CFG_F = REPO / "configs" / "fit_stageF_15673.yaml"        # = CFG_EW2 on the Sta
 CFG_GE = REPO / "configs" / "fit_stageG_early_15673.yaml"  # = CFG_FC on the Stage G early MFFF-plane bundle (c_g_early_ema)
 CFG_GS = REPO / "configs" / "fit_stageG_smoke_15673.yaml"  # Stage G code-path smoke bundle (c_g_smoke)
 CFG_GB = REPO / "configs" / "fit_stageG_bc20_15673.yaml"   # Stage G MFFF model fine-tuned on the BC20 block (c_g_bc20_ema)
-CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F, "cnf_g_early": CFG_GE, "cnf_g_smoke": CFG_GS, "cnf_g_bc20": CFG_GB,
+CFG_GSC = REPO / "configs" / "fit_stageG_scratch_15673.yaml"  # Stage G MFFF model from scratch (c_g_scratch_ema)
+CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F, "cnf_g_early": CFG_GE, "cnf_g_smoke": CFG_GS, "cnf_g_bc20": CFG_GB, "cnf_g_scratch": CFG_GSC,
         "xtcav23": CFG_D}
 TARGET_FILES = {"deployed": None,  # the Stage D targets.npz (config targets_npz)
                 "clean": "results/stageD2/15673/targets_rowref_clean.npz",
