@@ -494,6 +494,7 @@ def configure_from_fit(d):
     VEFF_SIGMA.update(sp.get("veff_sigma", {}))
     VEFF_BOUND.update(sp.get("veff_bound", {}))
     FREEZE_RUN_L2.update(sp.get("freeze_run_l2", []))
+    FREEZE_KNOBS.clear(), FREEZE_KNOBS.update(sp.get("freeze_knobs", []))
 
 
 def load_state(models, st):

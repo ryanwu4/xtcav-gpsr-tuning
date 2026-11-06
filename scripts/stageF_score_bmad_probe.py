@@ -119,9 +119,9 @@ def score_row(m, t, i, h5, meas_sep):
 
 
 @torch.no_grad()
-def selftest(device):
+def selftest(device, fit=REPO / "results/stageE/fits/E331_F3b_fc.json"):
     """render() on the surrogate's own beam must reproduce forward_full exactly."""
-    m, t, pos, _ = build(REPO / "results/stageE/fits/E331_F3b_fc.json", "fitted", device)
+    m, t, pos, _ = build(fit, "fitted", device)
     i = next(iter(pos.values()))
     a, _, off, sep = m.forward_full(rows=[i], sep_cal_scaled=F.E331_CAL_SCALED)
     beam, qd, qw = m._beam(m.knobs()[[i]], [i])
@@ -156,10 +156,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("probe", nargs="?")
     ap.add_argument("--device", default="cuda")
-    ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--selftest", nargs="?", const="results/stageE/fits/E331_F3b_fc.json", default=None,
+                    metavar="FIT_JSON", help="check render() against forward_full on a fit's own beam")
     a = ap.parse_args()
     if a.selftest:
-        return selftest(a.device)
+        return selftest(a.device, REPO / a.selftest)
     pdir = REPO / "data" / a.probe
     probe = json.loads((pdir / "probe.json").read_text())
     out = {"probe": a.probe, "points": probe["points"], "rows": [], "summary": {}}

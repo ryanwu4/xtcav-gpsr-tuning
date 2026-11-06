@@ -6,7 +6,9 @@ Rows: every point at every fitted-window step of the streaked E331 runs, with th
 own conditioning (ForwardModel.knobs, mapped out of the flow's [0, 1] frame). The rows of one (run, step) share a
 linac_id, hence the Tao seed, across points and probes (common random numbers). The config is the Stage F
 campaign's (configs/datagen/stageF_2026-11-04.yaml of the stageF_campaign worktree) with only name / output_dir /
-n_workers changed; the runner reuses the hand-written manifest.
+n_workers changed; the runner reuses the hand-written manifest. An MFFF-frame fit (Stage G) takes the BC20 block's
+config instead (independent L/R sextupoles, beams saved at MFFF and XTCAVF), and its rows carry the campaign knobs:
+S*ERkG = S*ELkG + S*ER_dkG and the fit's FF quads / correctors (ForwardModel.ff_values).
 
   python scripts/stageF_make_bmad_probe.py --name s2e_probe_E331_fc \\
       --point fc results/stageE/fits/E331_F3b_fc.json fitted --point fc_reset results/stageE/fits/E331_F3b_fc.json reset
@@ -28,6 +30,7 @@ import run_stageE_fit as F  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 WT = REPO.parent / "twobunch-s2e-rl" / ".worktrees" / "stageF_campaign"
 CAMPAIGN_CFG = WT / "configs" / "datagen" / "stageF_2026-11-04.yaml"
+BLOCK_CFG = REPO.parent / "twobunch-s2e-rl" / "data" / "bc20_2026-11-05" / "config.yaml"
 INJECTOR_KEYS = ("laser_timing_ps", "GUNF:rf_field_scale", "GUNF:theta0_deg", "distgen:t_dist:dists:d2:avg_t:value",
                  "drive_fraction", "distgen:total_charge:value", "L0AF_phase_offset_deg", "SOL10111:solenoid_field_scale",
                  "distgen:r_dist:sigma_xy:value", "distgen:r_dist:truncation_radius:value", "distgen:start:MTE:value",
@@ -35,7 +38,8 @@ INJECTOR_KEYS = ("laser_timing_ps", "GUNF:rf_field_scale", "GUNF:theta0_deg", "d
 
 
 def reset(m):
-    for p in (m.delta_raw, m.l2_shift_deg, m.l1_shift_deg, m.l2_gain_m1, getattr(m, "delta_sess_raw", None)):
+    for p in (m.delta_raw, m.l2_shift_deg, m.l1_shift_deg, m.l2_gain_m1, getattr(m, "delta_sess_raw", None),
+              getattr(m, "ff_pull", None)):
         if p is not None:
             p.zero_()
 
@@ -56,8 +60,18 @@ def point_rows(fit_json, state):
     lo, hi = np.asarray(m.s.norm["knob_low"], float), np.asarray(m.s.norm["knob_high"], float)
     phys = lo + u * (hi - lo)
     spec = {r["run"]: r for r in runs_of[0]}
-    return [(q["run"], q["step"], q["scan_deg"], dict(zip(keys, map(float, phys[i]))))
+    ff = dict(zip(m.ff_keys, map(float, m.ff_values()))) if getattr(m, "mfff", False) else None
+    return [(q["run"], q["step"], q["scan_deg"], campaign_knobs(dict(zip(keys, map(float, phys[i]))), ff))
             for i, q in enumerate(meta) if not spec[q["run"]]["off_only"] and q["step"] in spec[q["run"]]["window"]]
+
+
+def campaign_knobs(k, ff):
+    """MFFF frame -> the campaign's knobs: right sextupoles from the L/R differences, plus the FF stretch's settings."""
+    if ff is None:
+        return k
+    for i in (1, 2, 3):
+        k[f"S{i}ERkG"] = k[f"S{i}ELkG"] + k.pop(f"S{i}ER_dkG")
+    return {**k, **ff}
 
 
 def main():
@@ -85,10 +99,13 @@ def main():
                          "injector_region": "probe", "holdout": False})
             probe["rows"].append({"idx": rows[-1]["idx"], "point": tag, "run": run, "step": step, "scan_deg": scan,
                                   "linac_id": linac_id[(run, step)]})
-    cfg = yaml.safe_load(CAMPAIGN_CFG.read_text())
+    mfff = {"ff" in json.loads(Path(f).read_text())["fits"][0] for _, f, _ in a.point}   # MFFF fits save their FF stretch
+    assert len(mfff) == 1, "points mix MFFF and XTCAVF frames"
+    src = BLOCK_CFG if mfff.pop() else CAMPAIGN_CFG
+    cfg = yaml.safe_load(src.read_text())
     cfg.update(name=a.name, output_dir=str(out), n_workers=int(a.workers))
     out.mkdir(parents=True)
-    (out / "config.yaml").write_text(f"# stageF_make_bmad_probe.py: {CAMPAIGN_CFG} with name / output_dir / n_workers "
+    (out / "config.yaml").write_text(f"# stageF_make_bmad_probe.py: {src} with name / output_dir / n_workers "
                                      f"changed; manifest hand-written\n" + yaml.safe_dump(cfg, sort_keys=False))
     (out / "manifest.json").write_text(json.dumps(rows, indent=1))
     (out / "probe.json").write_text(json.dumps(probe, indent=1))
