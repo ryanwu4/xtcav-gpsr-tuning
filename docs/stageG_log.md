@@ -128,3 +128,8 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 | frz | c_f_ema | 0.97 | 0.95 | 1.01 | 0.98 | 1.02 |
 
 - Reading: the short witness is a property of the warm-start lineage, not of the output plane. Each further stretch of training on the C_B3 lineage lengthens it (0.61 -> 0.73 -> 0.81 on fc), and c_f, trained from scratch in the old frame, gets it within 5-9 % in rms and 1 % in robust width. So the from-scratch MFFF model (c_g_scratch, starting now on GPU 0) is the one to expect the witness right in the new frame; c_g_bc20 still carries 7-24 % of the bias.
+
+## 11-06 09:49 per-campaign surrogate eval with c_f (scripts/stageF_eval_after_export.sh -> results/stageF/surrogate_eval_all.json)
+- Per campaign (all rows; both models trained on part of each), c_b3w2f -> c_f: spacing MAE stageF 22.4 -> 9.4 um, widebox2 6.9 -> 4.8, widebox 4.2 -> 2.8, injector_cov 2.2 -> 1.5; witness sigma_z median relative error stageF 0.229 -> 0.123, widebox2 0.140 -> 0.085, injector_cov 0.070 -> 0.046; drive sigma_z stageF 0.132 -> 0.070; feasibility AUC widebox2 0.65 -> 0.99. Pair delta mixed (stageF 27.2 -> 21.9 um, injector_topup 2.2 -> 3.0); witness emittance about equal.
+- The split tables (old / stageF val and test) list only the warm-lineage models: c_f has its own split, so it is scored per campaign only.
+- Consistent with the probe moments: the from-scratch model is better almost everywhere.
