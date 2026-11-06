@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 11:30
+Last updated: 11-06 13:30
 
 ## Models
 
@@ -18,17 +18,29 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | BC20 fine-tuned MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_bc20_vb10 | 10:48 | ~13:00-13:30 |
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak free | E331_F3b_f | after the above | ~15:30 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak free | E331_F3b_f | 13:19 | ~15:00-15:30 |
 | GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | | ~17:45 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~20:30 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~23:00 |
-| CPU | Bmad at the BC20 model's fitted and reset E331 states (474 rows) | s2e_probe_E331_gb | 10:52 | ~12:55 |
-| CPU | Score that Bmad run against the surrogate and the measured images | | after the above | ~13:30 |
+| CPU | Score the Bmad run at the BC20 model's fitted and reset E331 states against the surrogate and the measured images | s2e_probe_E331_gb | 12:58 | ~13:45 |
 | GPU 0 | From-scratch MFFF model training, 200 epochs | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:30 |
 | GPU 0 | Then: export, Bmad-probe scores, E331 fit and joint fit, streak bounded | E331_G_scratch_vb10, E300+E331_B_G_scratch_vb10 | Sat ~08:30 | Sat ~13:30 |
 
 Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200.sh, CPU = scripts/stageF_bmad_probe_run.sh then scripts/stageG_probe_gb_after.sh. Logs in results/stageF/logs/.
+
+## Results so far
+
+| Fit | Model | Image loss (E300 / E331) | Streak |
+|---|---|---|---|
+| Joint E300 + E331, streak bounded | BC20 fine-tuned MFFF model | 0.3372 (0.632 / 0.281) | -7 % |
+| Joint E300 + E331, streak bounded | Warm-started control | 0.3520 (0.601 / 0.305) | -8 % |
+| Joint E300 + E331, streak free | Warm-started control | 0.3404 (0.608 / 0.290) | -38 % |
+| E331 only, streak bounded | BC20 fine-tuned MFFF model | 0.2882 | -7 % |
+| E331 only, streak bounded | Early MFFF model, five new inputs held | 0.2879 | -7 % |
+| E331 only, streak bounded | Old-frame models | 0.307-0.309 | -8 % |
+| E331 only, streak free | Warm-started control | 0.2911 | -40 % |
+
+- Bmad run at the BC20 model's fitted E331 state: 474 / 474 rows done 12:56; scoring in progress.
 
 ## Terms
 

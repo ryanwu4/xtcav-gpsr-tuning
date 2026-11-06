@@ -144,3 +144,12 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - GPU 1 reordered: the old-frame from-scratch model's two E331 fits first (streak free, then bounded), then its two joint fits (bounded, then free). scripts/stageG_gpu1_queue.sh waits for the running BC20 joint fit (pid 61343). stageG_after_block.sh's bash was killed (SIGKILL on the script only; checked first on a dummy that the child keeps running after its parent dies and the task ends), stageG_f4_after.sh stopped. Settings match the earlier free / bounded fits exactly.
 - The early MFFF model's joint fit stays dropped.
 - New plain-language status page: docs/stageG_status.md.
+
+## 11-06 13:19 BC20 model's joint E300 + E331 fit, streak bounded (E300+E331_B_G_bc20_vb10, 150 min, variant B)
+- Image loss 0.3372 (E300 0.6320, E331 0.2813). Same settings, older models: widebox model c_b3w2 (cnf_wide2) 0.3508 (0.6063 / 0.3024); warm-started control c_b3w2f 0.3520 (0.6013 / 0.3047). Streak-free versions of those two: 0.3367 (0.6098 / 0.2849) and 0.3404 (0.6075 / 0.2898).
+- So with the streak bounded, the BC20 model reaches the old models' streak-free total, and its E331 term beats both streak-free fits. E300 is worse by ~0.025-0.03.
+- E331 streak at -0.073 (bound 0.10), as in the E331-only fit (-0.074).
+- The E331 state repeats the E331-only fit: S1EL -2.67 sigma (E331-only -2.45), S3EL -2.92 (-3.06), S2EL +0.85, drive_fraction -2.20, Q5FF -0.95 (-1.01), dS -0.65 / -0.59 / -1.13, launch quads -0.75 / -0.72. Fitting E300 alongside does not move it.
+- E300 state: mild sextupole pulls (+0.87 / +0.61 / +0.33), S1EL x-offset +1.46, gun pulls -1.4 / -1.6 (similar to the control's joint fit), FF Q5FF -0.37, correctors YC1 / YC2 -0.5. Run 15673's L2 gain -0.26 (control -0.20).
+- The E331 term (0.2813) is below the E331-only fit's (0.2882): variant B, not a like-for-like comparison.
+- GPU 1 moved on to the old-frame from-scratch model's E331 fit, streak free (E331_F3b_f), at 13:19.
