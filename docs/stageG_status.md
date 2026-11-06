@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 15:05
+Last updated: 11-06 15:10
 
 ## Models
 
@@ -18,8 +18,7 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak free | E331_F3b_f | 13:19 | ~15:00-15:45 |
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | | ~17:00-18:15 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | 14:53 | ~16:30-17:30 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~19:00-21:00 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~21:00-24:00 |
 | GPU 1 | idle | | Sat ~00:00 | Sat ~08:30 |
@@ -40,6 +39,7 @@ Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200
 | E331 only, streak bounded | BC20 fine-tuned MFFF model | 0.2882 | -7 % |
 | E331 only, streak bounded | Early MFFF model, five new inputs held | 0.2879 | -7 % |
 | E331 only, streak bounded | Old-frame models | 0.307-0.309 | -8 % |
+| E331 only, streak free | **Old-frame from-scratch model** | **0.2719** | -47 % |
 | E331 only, streak free | Warm-started control | 0.2911 | -40 % |
 
 - Bmad check of the BC20 model's E331 fit (done 14:20): the sextupole pull is mostly not real. Image distance to the measured images, lower is better:
