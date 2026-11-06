@@ -586,6 +586,37 @@ class ForwardModel(torch.nn.Module):
         # never implemented in the forward model until now. (C_B3 is trained at
         # the same exit plane, so the same back-drift applies.)
         self.handoff_back_drift_m = float(setup.spec["meta"]["tdc_length_m"])
+        # Stage G (MFFF output plane, docs/stageG_log.md): a bundle whose norm says treaty_point MFFF emits at MFFF, and
+        # the MFFF -> XTCAVF-exit stretch (Q5FF / Q4FF / Q3FF, four thin FF correctors; xtcav_segment.mfff) is tracked
+        # here before the back-drift. Its knobs are per-model physical settings ff_base (FF_KNOBS order, kG / kG.m) plus
+        # fitted pulls ff_pull in units of ff_sigma (ridge prior: ff_chi2). XTCAVF bundles: off, nothing changes.
+        self.mfff = setup.norm.get("treaty_point") == "MFFF"
+        if self.mfff:
+            from xtcav_segment.mfff import FF_KNOBS
+            from xtcav_segment.segment import load_spec, spec_path
+            self.ff_keys = FF_KNOBS
+            self.ff_spec = load_spec(spec_path("mfff_xtcavf"))
+            self.register_buffer("ff_base", torch.tensor([self.ff_spec["meta"]["knob_maps"][k]["golden_kG"]
+                                                          for k in FF_KNOBS], dtype=torch.float64))
+            self.register_buffer("ff_sigma", torch.ones(len(FF_KNOBS), dtype=torch.float64))
+            self.ff_pull = torch.nn.Parameter(torch.zeros(len(FF_KNOBS), dtype=torch.float64))
+
+    def set_ff(self, base: dict, sigma: dict) -> None:
+        """Stage G: this model's FF settings (physical) and prior widths, {FF_KNOBS key: value}."""
+        assert self.mfff, "set_ff needs an MFFF bundle"
+        with torch.no_grad():
+            self.ff_base.copy_(torch.tensor([float(base[k]) for k in self.ff_keys], dtype=torch.float64))
+            self.ff_sigma.copy_(torch.tensor([float(sigma[k]) for k in self.ff_keys], dtype=torch.float64))
+
+    def ff_values(self) -> torch.Tensor:
+        """Stage G: the FF settings as applied (physical, FF_KNOBS order)."""
+        return self.ff_base + self.ff_sigma * self.ff_pull
+
+    def ff_chi2(self) -> torch.Tensor:
+        """Stage G: ridge prior of the FF settings (0 for XTCAVF bundles)."""
+        if not getattr(self, "mfff", False):
+            return torch.zeros((), dtype=torch.float64, device=self.base.device)
+        return self.ff_pull.pow(2).sum()
 
     def attach_session_knobs(self, mask) -> None:
         """Stage E multi-session fits: knobs where `mask` (bool over the fitted knobs) is True take
@@ -745,6 +776,18 @@ class ForwardModel(torch.nn.Module):
         cloud = torch.cat([drive, witness], dim=1)
         q = torch.cat([qd, qw], dim=1)
         beam = cloud_to_beam(cloud, self.E_ref, q, device=knobs.device)
+        if self.mfff:                                        # Stage G: MFFF -> XTCAVF exit through the FF stretch
+            from xtcav_segment.mfff import ff_segment
+            beam = ff_segment(self.ff_spec, dict(zip(self.ff_keys, self.ff_values())), +1,
+                              device=knobs.device).track(beam)
+            # the campaigns save every plane's beam with its charge-weighted mean z at 0 (the frame the XTCAVF pipeline
+            # and the TCAV phase reference assume); the stretch's path length moves the mean by up to ~6 um: re-centre
+            import cheetah
+            p, qc = beam.particles, beam.particle_charges
+            tau = p[..., 4] - (p[..., 4] * qc).sum(-1, keepdim=True) / qc.sum(-1, keepdim=True)
+            p = torch.cat([p[..., :4], tau.unsqueeze(-1), p[..., 5:]], dim=-1)           # no in-place (autograd)
+            beam = cheetah.ParticleBeam(particles=p, energy=beam.energy, particle_charges=qc,
+                                        survival_probabilities=beam.survival_probabilities, s=beam.s, species=beam.species)
         beam = back_drift(beam, self.handoff_back_drift_m)  # exit -> entrance
         return beam, qd, qw
 

@@ -60,6 +60,29 @@ SESSION_KNOBS_A = (CHARGE_KEY, DELAY_KEY, SIGT_W, SIGT_D)
 E331_CAL_SCALED = 14.19           # logbook 05-01 07:52 (1035 um/deg)
 E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
 SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
+# Stage G (docs/stageG_log.md, Ryan 11-05): per-session S20 settings for MFFF-plane bundles (ForwardModel.mfff).
+# "cnf": surrogate inputs (base-row value, prior sigma); "ff": the MFFF -> XTCAVF segment settings (value, sigma).
+# E300 = the 04-15 TEST_15668 supply readbacks (facet2-twobunch-rl-deploy pvs.MAGNETS_IN_DAQ), sigma 1 % (correctors
+# 0.01 kG.m). E331 has no S20 readbacks: the FF quads from the 05-01 06:40 printout (sigma 3 %), the rest at the 04-15
+# readbacks, wide: S1EL / S2EL 300 kG, correctors 0.05 kG.m (Ryan); S3EL 10 %, L/R differences 150 kG, launch quads 5 %
+# (assumptions).
+_S20_0415 = {"S1ELkG": 1400.0248, "S2ELkG": -3199.927, "S3ELkG": -1150.0273,
+             "S1ER_dkG": 1399.9952 - 1400.0248, "S2ER_dkG": -3196.3857 + 3199.927, "S3ER_dkG": -1149.9828 + 1150.0273,
+             "Q19851kG": -63.763686, "Q19871kG": 42.499735}
+_FF_0415 = {"Q5FFkG": -72.1891, "Q4FFkG": -81.2477, "Q3FFkG": 99.2317,
+            "XC1FFkG": 0.072774, "YC1FFkG": 0.0849, "YC2FFkG": -0.039703, "XC3FFkG": 0.021586}
+_FF_E331_0640 = {**_FF_0415, "Q5FFkG": -72.19, "Q4FFkG": -81.25, "Q3FFkG": 99.23}
+S20 = {
+    "E300": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (14.0, 32.0, 11.5, 14.0, 32.0, 11.5, 0.64, 0.42))},
+             "ff": {k: (v, s) for (k, v), s in zip(_FF_0415.items(), (0.72, 0.81, 0.99, 0.01, 0.01, 0.01, 0.01))}},
+    "E331": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (300.0, 300.0, 115.0, 150.0, 150.0, 150.0, 3.2, 2.1))},
+             "ff": {k: (v, s) for (k, v), s in zip(_FF_E331_0640.items(), (2.17, 2.44, 2.98, 0.05, 0.05, 0.05, 0.05))}},
+}
+MFFF_NEW = ("S1ER_dkG", "S2ER_dkG", "S3ER_dkG", "Q19851kG", "Q19871kG")
+
+
+def is_mfff(norm):
+    return norm.get("treaty_point") == "MFFF"
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 BEAM_FRAME = False                # --beam-frame: render window centred on the beam (ForwardModel.beam_frame, 11-03)
@@ -173,6 +196,9 @@ def build(session, runs, setup_s, cfg, mode, device):
         if SIGT_W in keys:
             for k, v in zip((SIGT_W, SIGT_D), SIGT_CENTRE_PS[session]):
                 base[:, keys.index(k)] = _u(setup_s.norm, k, v)
+        if is_mfff(setup_s.norm):        # Stage G: the session's S20 surrogate inputs (readbacks / 04-15)
+            for k, (v, _) in S20[session]["cnf"].items():
+                base[:, keys.index(k)] = _u(setup_s.norm, k, v)
         steps = list(range(base.shape[0])) if mode == "full" else r["window"]
         if SMOKE:                 # code-path check before the widened surrogate exists
             j2 = setup_s.norm["knob_keys"].index("L2PhaseSet")
@@ -248,9 +274,10 @@ MODEL = D3.MODEL                  # --model: cnf_wide (c_b3w_ema), cnf_wide2 (c_
 
 def fit_knob_names(keys):
     """The fitted knobs: ALL31, with sigma_t_ps replaced by the two pulse lengths on a Stage F bundle."""
-    if SIGT_W not in keys:
-        return list(ALL31)
-    return [k for k in ALL31 if k != "sigma_t_ps"] + [SIGT_W, SIGT_D]
+    names = list(ALL31) if SIGT_W not in keys else [k for k in ALL31 if k != "sigma_t_ps"] + [SIGT_W, SIGT_D]
+    if "S1ER_dkG" in keys:              # Stage G MFFF frame: the FF quads are segment settings; the BC20 inputs are new
+        names = [k for k in names if k in keys] + [k for k in MFFF_NEW if k in keys]
+    return names
 
 
 def center_bounds(s, base):
@@ -278,7 +305,10 @@ def make_models(sessions, variant, mode, device, seed=0):
         runs = SESSIONS[sname]()
         s_setup = session_setup(setup, sname)
         base, ridx, scan, tgt, meta, rc = build(sname, runs, s_setup, cfg, mode, device)
-        s = center_bounds(subset_setup(s_setup, names, cfg_d2), base)
+        cfg_s = cfg_d2
+        if is_mfff(s_setup.norm):          # Stage G: per-session S20 prior widths
+            cfg_s = {**cfg_d2, "sigma_phys": {**cfg_d2["sigma_phys"], **{k: sg for k, (_, sg) in S20[sname]["cnf"].items()}}}
+        s = center_bounds(subset_setup(s_setup, names, cfg_s), base)
         m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                          fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
                          scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
@@ -286,6 +316,8 @@ def make_models(sessions, variant, mode, device, seed=0):
                          row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
                          beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
         m.session = sname
+        if m.mfff:                         # Stage G: the session's FF segment settings and prior widths
+            m.set_ff({k: v for k, (v, _) in S20[sname]["ff"].items()}, {k: sg for k, (_, sg) in S20[sname]["ff"].items()})
         if sname in L1_SESSION_SIGMA:
             m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
         if sname in L2_SESSION:
@@ -402,7 +434,8 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         l_sess = l_sess + sum((((m.l2_session_deg - m.l2_session_mu) / m.l2_session_sigma) ** 2) for m in models
                               if getattr(m, "l2_session_deg", None) is not None)
         l_sess = l_sess + sum(((m.veff_fraction() / VEFF_SIGMA[m.session]) ** 2) for m in models if m.session in VEFF_SIGMA)
-        pen = (lam * (knob_prior(models, variant) + l_nuis + l_sess) + lam_cal * l_cal
+        l_ff = sum(m.ff_chi2() for m in models)                    # Stage G: FF segment settings (0 otherwise)
+        pen = (lam * (knob_prior(models, variant) + l_nuis + l_sess + l_ff) + lam_cal * l_cal
                + lam_cal * models[0].blur_chi2())
         pen.backward()
         tot += float(pen.detach())
@@ -422,7 +455,7 @@ def evaluate(models, tgts, cfg):
 
 
 STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1",
-              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac")
+              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac", "ff_pull")
 
 
 def state(models):
@@ -489,7 +522,11 @@ def summary(models, runs_of, metas):
     for m, meta in zip(models, metas):
         p = (m.delta_norm / m.s.sigma_norm).detach().cpu().numpy()
         pulls[meta[0]["session"]] = dict(zip(m.s.fit_knobs, map(float, p)))
-    return {"per_run": out, "pulls": pulls, "blur_px": models[0].blur_sigma_px().detach().cpu().tolist()}
+    ff = {meta[0]["session"]: {k: {"value": float(v), "pull": float(p)} for k, v, p in
+                               zip(m.ff_keys, m.ff_values().detach().cpu(), m.ff_pull.detach().cpu())}
+          for m, meta in zip(models, metas) if getattr(m, "mfff", False)}
+    return {"per_run": out, "pulls": pulls, "blur_px": models[0].blur_sigma_px().detach().cpu().tolist(),
+            **({"ff": ff} if ff else {})}
 
 
 @torch.no_grad()
@@ -534,7 +571,7 @@ def main():
     ap.add_argument("--subset-tail", type=float, default=SUBSET_TAIL, help="last fraction of iterations on all steps")
     ap.add_argument("--targets-tag", default="_streak0.6", help="E300 targets suffix ('' = the D3 targets)")
     ap.add_argument("--tag", default=None)
-    ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema), cnf_wide2 (c_b3w2_ema), cnf_f_ctrl (c_b3w2f_ema), cnf_f (c_f_ema)")
+    ap.add_argument("--model", default=MODEL, help="cnf_wide (c_b3w_ema), cnf_wide2 (c_b3w2_ema), cnf_f_ctrl (c_b3w2f_ema), cnf_f (c_f_ema), cnf_g_early (c_g_early_ema, MFFF)")
     ap.add_argument("--shared-gain", action="store_true", help="one L2 scan gain per session (D3 J_win)")
     ap.add_argument("--smoke", action="store_true", help="code-path check: in-box steps only (6 per run)")
     ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")

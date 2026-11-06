@@ -20,6 +20,7 @@ PYTHONPATH, e.g. ``twobunch-s2e-rl/.vendor/cheetah084``.
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -29,7 +30,9 @@ WORKSPACE = REPO_ROOT.parent  # .../photoinjector-rl
 CHEETAH_CLONE = WORKSPACE / "prev_work" / "cheetah_analysis" / "cheetah"  # reference only
 BRIDGE_DIR = WORKSPACE / "prev_work" / "cheetah_analysis" / "bmad_cheetah_bridge"  # reference only
 FACET2_S2E_ROOT = WORKSPACE / "FACET2-S2E"
-TWOBUNCH_ROOT = WORKSPACE / "twobunch-s2e-rl"
+# XTCAV_TWOBUNCH_ROOT overrides the sibling checkout (Stage G: the stageG-mfff worktree carries xtcav_segment.mfff
+# and the MFFF segment spec); unset = the main checkout, as before
+TWOBUNCH_ROOT = Path(os.environ.get("XTCAV_TWOBUNCH_ROOT", WORKSPACE / "twobunch-s2e-rl"))
 TWOBUNCH_SRC = TWOBUNCH_ROOT / "src"
 # The one shared copy of the exported segment specs. configs/segment_*.json here are
 # kept byte-identical (tests/test_reexport.py) so existing yaml/script paths still work.
