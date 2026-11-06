@@ -95,6 +95,7 @@ L2_SESSION = {}                   # --l2-session SESSION MU SIGMA
 VEFF_SIGMA = {}                   # --veff-sigma SESSION SIGMA (fractional TCAV voltage = streak calibration)
 VEFF_BOUND = {}                   # --veff-bound SESSION B: hard |fraction| <= B (Ryan 11-04, after the -40 % pull)
 FREEZE_RUN_L2 = set()             # --freeze-run-l2 SESSION: per-run L2 shifts fixed at 0, scan gains at 1 (Ryan 11-05)
+FREEZE_KNOBS = set()              # --freeze-knobs K ...: held at the session base row (inputs a bundle never saw vary)
 # E331 treatment after the 11-03 audit (Ryan 11-03; docs/stageE_log.md 15:50):
 #  - row correction only where the real side has a step-matched TCAV-off reference: the runs at 16035's
 #    L1 / PSDL setpoint and 16035 itself (targets variant 'matched'); all other runs neither side ('none');
@@ -277,7 +278,7 @@ def fit_knob_names(keys):
     names = list(ALL31) if SIGT_W not in keys else [k for k in ALL31 if k != "sigma_t_ps"] + [SIGT_W, SIGT_D]
     if "S1ER_dkG" in keys:              # Stage G MFFF frame: the FF quads are segment settings; the BC20 inputs are new
         names = [k for k in names if k in keys] + [k for k in MFFF_NEW if k in keys]
-    return names
+    return [k for k in names if k not in FREEZE_KNOBS]
 
 
 def center_bounds(s, base):
@@ -588,6 +589,8 @@ def main():
                     help="hard bound on the session's fractional TCAV voltage (tanh), e.g. E331 0.10")
     ap.add_argument("--freeze-run-l2", action="append", default=[], metavar="SESSION",
                     help="fix the session's per-run L2 shifts at 0 and scan gains at 1 (session offsets still fitted)")
+    ap.add_argument("--freeze-knobs", nargs="+", default=[], metavar="KNOB",
+                    help="hold these knobs at the session base row (e.g. inputs constant in a bundle's training data)")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
@@ -603,6 +606,7 @@ def main():
     for sn, b in args.veff_bound:
         VEFF_BOUND[sn] = float(b)
     FREEZE_RUN_L2.update(args.freeze_run_l2)
+    FREEZE_KNOBS.update(args.freeze_knobs)
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
     path = OUT / "fits" / f"{tag}.json"
@@ -614,6 +618,7 @@ def main():
            "init_state": args.init_state,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
+                              "freeze_knobs": sorted(FREEZE_KNOBS),
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
