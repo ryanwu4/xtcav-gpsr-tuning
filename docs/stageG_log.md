@@ -170,3 +170,6 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Bmad at the machine's own sextupoles (the 04-15 readbacks, which are also the "NOMINAL" rows of XTCAV_analysis/elog_entries/2bunch slice param strength scans.xlsx) matches E331 worse than Bmad at the S2E golden sextupoles (1.64 vs 1.29 at reset, nominal streak). The two reset rows also differ in the launch quads (LI19 851 / 871 at the readbacks -63.8 / 42.5 kG vs the old config's fixed values), the FF correctors (readbacks vs ~0) and symmetric vs independent L/R sextupoles, so the sextupoles are not isolated yet. The local elog has no 05-01 sextupole values (the 4/22-5/1 entries show sextupole scans during the run).
 - The old-frame from-scratch model's moments on these beams are not usable: every row is outside its input box (trained around the golden sextupoles), so its spacing comes out negative.
 - What this means: the MFFF fits' E331 image-loss gain over the old bounded fits (0.288 vs 0.307) is mostly the surrogate extrapolating, not a better machine state.
+
+## 11-06 14:55 decision (Ryan): wait for the from-scratch MFFF model
+- No Bmad isolation run and no constrained BC20 refit for now. The sextupole question waits for c_g_scratch (training ends about Sat 08:15).

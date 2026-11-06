@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 14:40
+Last updated: 11-06 14:55
 
 ## Models
 
@@ -18,13 +18,14 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak free | E331_F3b_f | 13:19 | ~15:00-15:30 |
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | | ~17:45 |
-| GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~20:30 |
-| GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~23:00 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak free | E331_F3b_f | 13:19 | ~15:00-15:45 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | | ~17:00-18:15 |
+| GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~19:00-21:00 |
+| GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~21:00-24:00 |
+| GPU 1 | nothing queued | | Sat ~00:00 | |
 | CPU | idle | | | |
-| GPU 0 | From-scratch MFFF model training, 200 epochs | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:30 |
-| GPU 0 | Then: export, Bmad-probe scores, E331 fit and joint fit, streak bounded | E331_G_scratch_vb10, E300+E331_B_G_scratch_vb10 | Sat ~08:30 | Sat ~13:30 |
+| GPU 0 | From-scratch MFFF model training, 200 epochs (epoch 33 at 14:47, 6.3 min / epoch) | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:15 |
+| GPU 0 | Then: export, Bmad-probe scores, E331 fit and joint fit, streak bounded, one after the other | E331_G_scratch_vb10, E300+E331_B_G_scratch_vb10 | Sat ~08:30 | Sat ~12:30-13:30 |
 
 Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200.sh, CPU = scripts/stageF_bmad_probe_run.sh then scripts/stageG_probe_gb_after.sh. Logs in results/stageF/logs/.
 
