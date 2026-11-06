@@ -171,16 +171,16 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - The old-frame from-scratch model's moments on these beams are not usable: every row is outside its input box (trained around the golden sextupoles), so its spacing comes out negative.
 - What this means: the MFFF fits' E331 image-loss gain over the old bounded fits (0.288 vs 0.307) is mostly the surrogate extrapolating, not a better machine state.
 
-## 11-06 14:55 decision (Ryan): wait for the from-scratch MFFF model
+## 11-06 14:50 decision (Ryan): wait for the from-scratch MFFF model
 - No Bmad isolation run and no constrained BC20 refit for now. The sextupole question waits for c_g_scratch (training ends about Sat 08:15).
 
-## 11-06 15:00 the from-scratch MFFF model's two fits in parallel (Ryan)
+## 11-06 14:54 the from-scratch MFFF model's two fits in parallel (Ryan)
 - scripts/stageG_scratch200_after.sh replaces stageG_scratch200.sh's tail: it waits for the training (pid 85617), exports c_g_scratch_ema, scores the three Bmad probes, then runs the E331 fit on GPU 0 and the joint E300 + E331 fit on GPU 1 at the same time (the GPU 1 leg also waits for the GPU 1 queue's bash, pid 85812). Same settings as before. stageG_scratch200.sh's bash was SIGKILLed during training; the training kept running (checked).
 - Both results expected about Sat 10:00-11:30 instead of ~13:30.
 - Logging bug found: `echo "[$(date +%H:%M)] ... exit $?"` reports the date substitution's status, so every "exit 0" line in the queue scripts so far means nothing. No script used it for a decision, and every result was checked independently (score_full in the fit JSON, the restart line, Bmad row counts). The new script captures the status first.
 
-## 11-06 14:53 old-frame from-scratch model's E331 fit, streak free (E331_F3b_f, cnf_f, 94 min)
+## 11-06 14:55 old-frame from-scratch model's E331 fit, streak free (E331_F3b_f, cnf_f, 94 min)
 - Image loss 0.2719, the best E331 fit so far (widebox model c_b3w2 0.2852, warm-started control 0.2911, BC20 MFFF model bounded 0.2882; old-frame bounded 0.307-0.309).
 - Streak -46.5 % (control -39.6 %, widebox -39.7 %, control frozen -46.7 %). So the streak pull survives, slightly stronger, on the model whose witness length matches Bmad (0.91-0.95 rms, 0.99-1.01 robust). It is not the surrogate's short-witness bias, consistent with the 11-05 Bmad probes, which need the same streak.
 - Largest pulls: drive_fraction -2.6, cathode truncation radius -2.0, L0B phase +1.8, Q3FF -1.7, gun phase -1.4, L1 energy -1.3, L0B energy -1.3. Sextupoles small.
-- GPU 1 moved on to the same model's E331 fit, streak bounded (E331_F3b_f_vb10), at 14:53.
+- GPU 1 moved on to the same model's E331 fit, streak bounded (E331_F3b_f_vb10), at 14:55.

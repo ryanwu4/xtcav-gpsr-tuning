@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 15:10
+Last updated: 11-06 14:56
 
 ## Models
 
@@ -18,7 +18,7 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | 14:53 | ~16:30-17:30 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | 14:55 | ~16:30-17:30 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~19:00-21:00 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~21:00-24:00 |
 | GPU 1 | idle | | Sat ~00:00 | Sat ~08:30 |
