@@ -42,14 +42,14 @@ Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200
 
 - Bmad check of the BC20 model's E331 fit (done 14:20): the sextupole pull is mostly not real. Image distance to the measured images, lower is better:
 
-| Machine state | Bmad | Surrogate |
-|---|---|---|
-| Old frame (golden sextupoles), reset | 1.26 | 1.14 |
-| Old frame, fitted (warm-started control) | **0.88** | 0.71 |
-| MFFF (04-15 readback sextupoles), reset | 1.63 | 1.55 |
-| MFFF, fitted (BC20 model) | 1.27 | 0.70 |
+| Machine state | Bmad, fit's streak | Bmad, nominal streak | Surrogate |
+|---|---|---|---|
+| Old frame (golden sextupoles), reset | 1.26 | 1.29 | 1.14 |
+| Old frame, fitted (warm-started control, streak -40 %) | 0.88 | 1.24 | 0.71 |
+| MFFF (04-15 readback sextupoles), reset | 1.63 | 1.64 | 1.55 |
+| MFFF, fitted (BC20 model, streak -7 %) | 1.27 | 1.29 | 0.70 |
 
-  The surrogate claims a 55 % improvement, Bmad sees 22 %. Bmad also matches E331 worse at the machine's readback sextupoles than at the S2E golden ones (not yet isolated from the launch quads and correctors).
+  The surrogate claims a 55 % improvement, Bmad sees 22 %. At nominal streak Bmad rates the golden reset and both fitted states the same (1.24-1.29); only the -40 % streak gets Bmad to ~0.9. Bmad matches E331 worse at the machine's readback sextupoles than at the S2E golden ones (not yet isolated from the launch quads and correctors).
 
 ## Terms
 
