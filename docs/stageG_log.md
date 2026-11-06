@@ -99,3 +99,9 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 
 - FF stretch in the MFFF fit: Q5FF -1.1 sigma (-74.6 kG), Q4FF -0.7, Q3FF -0.6 (97.6 kG), correctors <= 0.9 sigma.
 - Reading: with the streak held to +-10 %, the MFFF model fits E331 better than the old frame did with the streak free (0.288 vs 0.291), and 0.019-0.021 better than the old bounded fits. The push the old frame put on Q3FF now goes to the sextupoles: S1EL ~680 kG and S3EL ~-1480 kG, vs the 04-15 readbacks 1400 / -1150 (inside the early model's 300..2300 / -2000..-200 box, but S1EL is far below the block's measured region 1000-1700). Separation ratios per run are unchanged. The BC20 model, which has seen the measured sextupole region densely, is the test of whether that sextupole pull is real.
+
+## 11-06 07:09 BC20 block done
+- 3000 ok, 0 failed, 9.92 h wall (slower than planned, ~290 rows / h).
+- FF aperture losses, MFFF -> XTCAVF (scripts/stageG_ff_losses.py, full block): 3 % of rows lose anything, 1.5 % > 0.1 %, 0.6 % > 1 %, max 28.5 %; mean 7.3e-4.
+  - By region: measured-core rows (1920) mean 1.9e-6, 0.1 % of them > 0.1 %; measured with the mover tail (480) 1.0 % > 0.1 %; golden core (480) 3.7 %; golden with the mover tail (120) 16.7 %.
+  - The rows the fits sit in lose essentially nothing; the losses are in the golden-sextupole rows, worst with the +-1.5 mm mover tail.
