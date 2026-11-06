@@ -30,3 +30,29 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
   - src/xtcav_segment/mfff.py: ff_segment(spec, knobs, direction), batched over rows. Backward = the elements reversed with negated lengths and kicks; drift-kick-drift is time-reversible, so forward(backward(x)) = x to 1e-13.
 - Path length is real physics: back-tracking moves z by up to ~5.6 um per particle (corr 0.995 with x'^2 inside the quads), which changes sigma_z by up to a few % between MFFF and XTCAVF on large beams. So the FF quads have a small longitudinal effect too, now exact in the segment.
 - Bmad validation (scripts/validate_mfff_backtrack.py, one row from each of xtcav23_full, injector_full, widebox, Stage F): back-track the saved full-resolution XTCAVF beam to MFFF, track it MFFF -> XTCAVF in Bmad with the row's full settings, and compare particle by particle. Worst |diff| / rms over the 6 coordinates: <= 1.8e-4 (pz; x, px, y, py 1e-6 to 1e-8). The Tao k1 / kick readbacks differ from the golden-energy maps by exactly the row's reference-energy ratio (up to 0.8 %), which is the expected convention (field-based physics is identical).
+
+## 11-05 21:25-22:10 pool re-referenced, early model training, fit side, overnight chains
+- Re-referenced pool (twobunch-s2e-rl stageG-mfff scripts/rereference_pool_mfff.py; GPU 1, ~3 min): processed/xtcav24g_mfff_pool_P4096_2026-11-05.h5, 23569 rows, 37 knobs.
+  - Old rows carry 0 L/R asymmetry and the campaigns' fixed launch quads (all 9 campaigns: -63.764 / +42.500).
+  - Scaler = the warm-start checkpoint's.
+  - Drive sigma_z changes XTCAVF -> MFFF by a median 0.14 %, 99th percentile 4.5 %; one Stage G block row changes 8.7 %. The FF optics have a real second-order bunch-length effect, now exact in the segment.
+  - Truth carried over: centroids back-tracked as one particle (+ cloud chromatic correction); spacing / sigma_z + the cloud's change. Fix: centroids for the zero-padded (density-less) clouds, 1031 witness and 18 drive rows. NaN counts now match the XTCAVF truth.
+- Frame convention: every saved campaign beam is z-centred on its own charge-weighted mean (checked: 1e-14).
+  - The forward model re-centres after the FF stretch.
+  - The pool for the fine-tune (..._2026-11-05c.h5) is re-centred too: shift = charge-weighted mean path-length change, median 0.24 um, 99 % 4.1 um. The early model trains on the uncentred copy; internally consistent, and the fit's re-centring removes any constant.
+- Block forward check (scripts in the scratchpad): the block's saved MFFF beams tracked forward in Cheetah reproduce its saved XTCAVF beams to <= 1e-4 of the rms, apart from a constant z offset (the per-plane centring). Rows losing particles to FF apertures between MFFF and XTCAVF (2 of 28: 23 and 73 particles) differ: the segment has no apertures, a small unmodelled loss.
+- Early MFFF model (scripts/stageG_reframe_cnf.py + stageG_train_early.sh, GPU 1, 21:27):
+  - c_b3w2f_ema reframed: the 7 FF inputs folded at their box centres, 5 zero columns. Surgery verified: observables within 1e-6 relative, the emittance 3e-4 (float32 rounding in a cancelling determinant; tolerance 1e-3 for the emittance).
+  - 40 epochs, lr 5e-5 (assumption: the output plane changed, so longer and faster than the 2e-5 frame-preserving fine-tune). ~6 min / epoch, done ~01:30.
+- Fit side (xtcav-gpsr-tuning 8bef074):
+  - ForwardModel: MFFF bundles get the FF stretch, per-model ff_base / ff_sigma / ff_pull and a ridge ff_chi2 (in lambda_reach with the knob prior), then the z re-centring.
+  - run_stageE_fit.S20: per-session S20 settings and priors (decisions above; E331 S3EL 10 %, L/R differences 150 kG, launch quads 5 % are my assumptions).
+  - Models cnf_g_early / cnf_g_bc20 (+ cnf_g_smoke); paths.XTCAV_TWOBUNCH_ROOT selects the twobunch-s2e-rl tree.
+  - Old-frame fits unchanged: stageF_gated_decomp on E331_F3b_fc reproduces 1.02 / 1.67 / 1.27 and every per-run value. A smoke fit (joint B, smoke bundle) runs end to end, ff pulls move and are saved.
+  - stageF_probe_moments.py scores MFFF models through each probe row's FF stretch.
+- Preprocess for MFFF (stageG-mfff 4af5ba3): sweep set xtcav24g_mfff (= the re-referenced frame exactly), DOWNSTREAM_OF["MFFF"], derived S*ER_dkG = right - left; the truth builder takes --treaty-point. Tested on the block's first 110 rows: frame identical, derived inputs exact.
+- Merge (scripts/stageG_merge_bc20.py): pool + block, block group / pair ids offset. Roles: the original role map plus each block row's Stage F base-row role (the block shares Stage F's injector beams). Pinning every pool row instead trips the DataModule's group check, because the per-campaign split already lets a few groups span campaigns. Tested: the pool's train / val sets are identical to the early run's.
+- Queues:
+  - scripts/stageG_queue_early.sh (GPU 1, after the early training): export c_g_early_ema, probe moments, E331_G_early_vb10, then E300+E331_B_G_early_vb10.
+  - scripts/stageG_after_block.sh (after the block, ~06:15): preprocess, truth, merge; after the early queue, fine-tune 20 epochs at lr 2e-5 (the C_B3 fine-tune recipe) -> c_g_bc20_ema; probe moments; E331_G_bc20_vb10, E300+E331_B_G_bc20_vb10; then the c_f bounded pair.
+  - Queue F5 stopped 22:05 (it only waited to put that c_f pair on GPU 1, which the MFFF work preempts). F4 (GPU 0, c_f unbounded fits after c_f exports) is unchanged.
