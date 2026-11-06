@@ -351,3 +351,23 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Energy-gated separation / measured (stageF_gated_decomp.py): fitted 1.02; nominal streak 1.90 (free fit 1.67); pulls + L1 shifts reset, nominal 1.47 (free fit, everything reset, 1.27). Centroid spacing / measured (stageF_pull_decomp.py): fitted 1.58 (free 1.36), all pulls zeroed 1.52, per-run L1 shifts zeroed 1.48, everything reset 1.42; drive_fraction alone zeroed 1.67 (it lowers the separation, as before).
   - So with the L2 freedom gone the per-run L1 shifts (and the lower session offsets) take its role of raising the separation, and the streak shrinks further to bring it back to ~1.0. Inference: the shorter streak is what the image shape asks for (the over-long witness lobe at nominal streak, 14:55), and the fit then uses whatever freedom it has to restore the separation. The Bmad probe tests whether the long witness is the surrogate's.
   - Bmad probe of this state launched 16:40 (data/s2e_probe_E331_frz, 237 rows, 3 Impact-T beams; Ryan 11-05 "Frozen-shift fit state").
+- 11-05 17:10 Bmad probe of the control's E331 states scored (data/s2e_probe_E331_fc: 474 / 474 rows succeeded 16:37; score.json from stageF_score_bmad_probe.py, the Bmad XTCAVF beam through the fit's own render path; images_{fc,fc_reset}.png from the new stageF_bmad_probe_figure.py; moments_cnf_f_ctrl.json from the new stageF_probe_moments.py, which maps the manifest's physical knobs into any model's frame, so c_f can be scored on these same Bmad beams when it exports). Medians over the 237 fitted-window steps:
+
+  | quantity | fitted state | reset state |
+  |---|---|---|
+  | energy-gated separation, surrogate / Bmad, fitted streak (per-run range) | 1.02 (0.73-1.41) | 1.00 (0.88-1.11) |
+  | same at nominal streak | 1.03 | 0.98 |
+  | Bmad separation / measured, nominal streak | 1.64 | 1.30 |
+  | surrogate separation / measured, nominal streak | 1.67 | 1.27 |
+  | centroid spacing, surrogate / Bmad | 0.97 | 1.01 |
+  | witness sigma_z, surrogate / Bmad (RMS; (q84-q16)/2; 90 % core) | 0.61; 0.65; 0.62 | 0.65; 0.68; 0.67 |
+  | drive sigma_z, surrogate / Bmad (same three) | 0.97; 0.96; 0.96 | 0.94; 0.97; 0.96 |
+  | witness lobe streak length / measured at nominal streak, surrogate; Bmad | 1.65; 1.97 | 2.01; 2.23 |
+  | drive lobe streak length / measured at nominal streak, surrogate; Bmad | 1.24; 1.28 | 0.79; 0.83 |
+  | image TV vs measured at fitted streak, surrogate; Bmad | 0.71; 0.88 | 1.14; 1.26 |
+  | image TV surrogate vs Bmad, fitted streak | 0.60 | 0.44 |
+
+  - The separation excess at nominal streak, hence the ~-40 % streak pull, belongs to the S2E model (Impact-T + Bmad as configured), not to the surrogate: Bmad at the same knobs gives the same separation. The tighter per-run spread at the reset state (0.88-1.11 vs 0.73-1.41) suggests the per-run moves partly go where the surrogate's local separation error helps.
+  - The over-long witness lobe is also the S2E's, and larger in Bmad: the surrogate's witness is 35-40 % shorter than Bmad's at these knobs (all three width measures agree, so not tails; its Stage F rows' witness sigma_z error is 23 %, old rows 8 %), while its drive is within 3-6 %. So the surrogate's own witness error partly hides the S2E witness-length gap. The drive/witness lobe-length ratio is wrong by ~2.5x in Bmad too, which one streak scale cannot fix.
+  - Images: the Bmad witness end is a long diffuse line where measured and surrogate show a compact blob, most visibly in the slot-0 runs (16021, 16024, 16025, 16029, 16030, 16034); per-run witness sigma_z ratios do not depend on the slot.
+  - Caveats: one Tao seed per (run, step); 16384 surrogate particles vs ~50k Bmad; the lobe lengths include transverse size and blur.
