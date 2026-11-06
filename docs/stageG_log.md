@@ -85,3 +85,17 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Problem: the fit moved all five new inputs in lockstep: S1ER_dkG / S2ER_dkG / S3ER_dkG -1.06 sigma each (~ -159 kG), Q19851 / Q19871 -0.85 sigma each. Cause: every row the early model trained on has dS = 0 and the campaigns' fixed launch quads (u = 0.5 exactly), so the five zero columns the reframe added received identical gradients. In c_g_early_ema's first layers they are five identical columns, 4-50 % of a typical column's norm: a bias the fit can move along one untrained direction. Checked in final_ema.ckpt (encoder.0, feas_head.0, t_full_head.0, latent_prior.*.0).
 - Action (my call; Ryan asleep): run_stageE_fit.py --freeze-knobs (held at the session base row, recorded under session_priors.freeze_knobs). Stopped stageG_queue_early.sh in its joint fit (E300+E331_B_G_early_vb10, 10 min in; contaminated the same way) and replaced its tail with scripts/stageG_queue_early_fz.sh: E331_G_early_fz5_vb10 on GPU 1 with the five held, then the "queue done" line the after-block chain waits for. The early model's joint fit is dropped (the BC20 model's joint fit supersedes it; it can be re-queued). The probe moments are unaffected: the probe rows sit at dS = 0 and the fixed launch quads.
 - c_g_bc20 / c_g_scratch train on the block, where these inputs vary independently, so their fits keep the five free.
+
+## 11-06 06:28 early-model E331 refit with the five new inputs held
+- E331_G_early_fz5_vb10 (146 min): image loss 0.2879 (free five: 0.2862). The untrained direction bought only 0.0017; the rest of the picture is unchanged.
+- E331, streak bounded +-10 %:
+
+| fit | model / frame | image loss | veff | largest pulls (sigma) |
+|---|---|---|---|---|
+| E331_F3b_fc | c_b3w2f_ema / XTCAVF, unbounded | 0.2911 | -0.396 | drive_fraction -2.2, Q3FF -1.6, L1 -1.3 |
+| E331_F3b_fc_vb10 | c_b3w2f_ema / XTCAVF | 0.3087 | -0.079 | Q3FF -2.7, drive_fraction -2.1, Q4FF -1.2 |
+| E331_F3b_vb10 | c_b3w2_ema / XTCAVF | 0.3067 | -0.078 | Q3FF -3.2, d2 avg_t -2.9, drive_fraction -2.1 |
+| E331_G_early_fz5_vb10 | c_g_early_ema / MFFF, five held | 0.2879 | -0.070 | S3EL -2.9, S1EL -2.4, drive_fraction -1.9, L3 +1.7, L0B phase +1.5, S2EL +1.3 |
+
+- FF stretch in the MFFF fit: Q5FF -1.1 sigma (-74.6 kG), Q4FF -0.7, Q3FF -0.6 (97.6 kG), correctors <= 0.9 sigma.
+- Reading: with the streak held to +-10 %, the MFFF model fits E331 better than the old frame did with the streak free (0.288 vs 0.291), and 0.019-0.021 better than the old bounded fits. The push the old frame put on Q3FF now goes to the sextupoles: S1EL ~680 kG and S3EL ~-1480 kG, vs the 04-15 readbacks 1400 / -1150 (inside the early model's 300..2300 / -2000..-200 box, but S1EL is far below the block's measured region 1000-1700). Separation ratios per run are unchanged. The BC20 model, which has seen the measured sextupole region densely, is the test of whether that sextupole pull is real.
