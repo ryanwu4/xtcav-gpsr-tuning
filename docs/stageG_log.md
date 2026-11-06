@@ -184,3 +184,9 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Streak -46.5 % (control -39.6 %, widebox -39.7 %, control frozen -46.7 %). So the streak pull survives, slightly stronger, on the model whose witness length matches Bmad (0.91-0.95 rms, 0.99-1.01 robust). It is not the surrogate's short-witness bias, consistent with the 11-05 Bmad probes, which need the same streak.
 - Largest pulls: drive_fraction -2.6, cathode truncation radius -2.0, L0B phase +1.8, Q3FF -1.7, gun phase -1.4, L1 energy -1.3, L0B energy -1.3. Sextupoles small.
 - GPU 1 moved on to the same model's E331 fit, streak bounded (E331_F3b_f_vb10), at 14:55.
+
+## 11-06 14:55 old-frame from-scratch model's E331 fit, streak free (E331_F3b_f, 94 min): the streak pull survives the right witness length
+- Image loss 0.2719, the best E331 fit so far (same settings: warm-started control 0.2911, widebox model c_b3w2 0.2852).
+- Streak -46.5 % (control -39.6 %, widebox -39.7 %). So the -40 % pull is not a product of the warm lineage's short witness: a model with the witness within 1-9 % of Bmad pulls the streak at least as far. Consistent with 11-05 (Bmad wants it too).
+- Biggest pulls: drive_fraction -2.6, cathode truncation radius -2.0, L0B phase +1.8, Q3FF -1.7, gun phase -1.4, L1 energy -1.3, L0B energy -1.3. Q3FF takes part of the push again, as in the control's fit (-1.6). Per-run L2 gains 0.80-1.23.
+- The harness lost track of the chain shells around 14:55 (tasks marked stopped); the processes themselves are fine: training (pid 85617), the GPU 1 queue (now on E331_F3b_f_vb10) and stageG_scratch200_after.sh are all running.
