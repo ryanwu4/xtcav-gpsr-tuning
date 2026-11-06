@@ -74,5 +74,7 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 | fc | c_g_early_ema | 1.01 | 0.73 | 0.81 | 0.77 | 0.97 |
 | fc_reset | c_b3w2f_ema (control) | 0.94 | 0.65 | 0.68 | 0.67 | 1.01 |
 | fc_reset | c_g_early_ema | 0.97 | 0.70 | 0.75 | 0.73 | 1.01 |
+| frz | c_b3w2f_ema (control) | 1.03 | 0.70 | 0.71 | 0.70 | 0.97 |
+| frz | c_g_early_ema | 1.09 | 0.86 | 0.88 | 0.87 | 0.98 |
 
-- Reading: the witness is still ~0.7x Bmad's length; better than the control by 0.05-0.12 in rms and 0.07-0.16 in robust width, with drive and spacing unchanged. Caveat: the early model is also 40 epochs past its warm start on the same rows, so the gain is not attributable to the plane alone (no XTCAVF-frame fine-tune control was run).
+- Reading: the witness is still short, 0.70-0.86x Bmad's length; better than the control by 0.05-0.16 in rms and 0.07-0.17 in robust width on all three probe sets, spacing unchanged, drive +0.03-0.06. Caveat: the early model is also 40 epochs past its warm start on the same rows, so the gain is not attributable to the plane alone (no XTCAVF-frame fine-tune control was run).
