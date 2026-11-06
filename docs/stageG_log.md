@@ -173,3 +173,8 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 
 ## 11-06 14:55 decision (Ryan): wait for the from-scratch MFFF model
 - No Bmad isolation run and no constrained BC20 refit for now. The sextupole question waits for c_g_scratch (training ends about Sat 08:15).
+
+## 11-06 15:00 the from-scratch MFFF model's two fits in parallel (Ryan)
+- scripts/stageG_scratch200_after.sh replaces stageG_scratch200.sh's tail: it waits for the training (pid 85617), exports c_g_scratch_ema, scores the three Bmad probes, then runs the E331 fit on GPU 0 and the joint E300 + E331 fit on GPU 1 at the same time (the GPU 1 leg also waits for the GPU 1 queue's bash, pid 85812). Same settings as before. stageG_scratch200.sh's bash was SIGKILLed during training; the training kept running (checked).
+- Both results expected about Sat 10:00-11:30 instead of ~13:30.
+- Logging bug found: `echo "[$(date +%H:%M)] ... exit $?"` reports the date substitution's status, so every "exit 0" line in the queue scripts so far means nothing. No script used it for a decision, and every result was checked independently (score_full in the fit JSON, the restart line, Bmad row counts). The new script captures the status first.
