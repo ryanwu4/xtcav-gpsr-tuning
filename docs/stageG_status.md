@@ -1,0 +1,38 @@
+# Stage G status (kept current; the history is in stageG_log.md)
+
+Last updated: 11-06 11:30
+
+## Models
+
+| Plain name | Bundle | Output plane | How trained | State |
+|---|---|---|---|---|
+| Warm-started control | c_b3w2f_ema | XTCAVF | old lineage, fine-tuned | done |
+| Old-frame from-scratch model | c_f_ema | XTCAVF | from scratch, 300 epochs | done 11-06 09:41 |
+| Early MFFF model | c_g_early_ema | MFFF | warm-started from the control, 40 epochs | done 11-06 01:24 |
+| BC20 fine-tuned MFFF model | c_g_bc20_ema | MFFF | early MFFF model + 20 epochs with the BC20 block | done 11-06 09:10 |
+| From-scratch MFFF model | c_g_scratch_ema | MFFF | from scratch, 200 epochs, pool + BC20 block | training, GPU 0 |
+
+## Queue
+
+Times are estimates.
+
+| Where | Job | Tag | Start | End |
+|---|---|---|---|---|
+| GPU 1 | BC20 fine-tuned MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_bc20_vb10 | 10:48 | ~13:00-13:30 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak free | E331_F3b_f | after the above | ~15:30 |
+| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | | ~17:45 |
+| GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~20:30 |
+| GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~23:00 |
+| CPU | Bmad at the BC20 model's fitted and reset E331 states (474 rows) | s2e_probe_E331_gb | 10:52 | ~12:55 |
+| CPU | Score that Bmad run against the surrogate and the measured images | | after the above | ~13:30 |
+| GPU 0 | From-scratch MFFF model training, 200 epochs | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:30 |
+| GPU 0 | Then: export, Bmad-probe scores, E331 fit and joint fit, streak bounded | E331_G_scratch_vb10, E300+E331_B_G_scratch_vb10 | Sat ~08:30 | Sat ~13:30 |
+
+Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200.sh, CPU = scripts/stageF_bmad_probe_run.sh then scripts/stageG_probe_gb_after.sh. Logs in results/stageF/logs/.
+
+## Terms
+
+- E331 fit: fit to the E331 runs only. Joint fit: one shared machine state fitted to E300 and E331 together.
+- Streak bounded: the TCAV streak calibration may move at most +-10 %. Streak free: a soft 10 % prior only (it went to -40 % before).
+- Reset state: every fitted knob back at its prior centre (for E331: the 04-15 readbacks and the 05-01 06:40 FF printout).
+- Witness / drive length ratio: surrogate bunch length divided by Bmad's at the same settings (1.00 = right).
