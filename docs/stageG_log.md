@@ -153,3 +153,20 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - E300 state: mild sextupole pulls (+0.87 / +0.61 / +0.33), S1EL x-offset +1.46, gun pulls -1.4 / -1.6 (similar to the control's joint fit), FF Q5FF -0.37, correctors YC1 / YC2 -0.5. Run 15673's L2 gain -0.26 (control -0.20).
 - The E331 term (0.2813) is below the E331-only fit's (0.2882): variant B, not a like-for-like comparison.
 - GPU 1 moved on to the old-frame from-scratch model's E331 fit, streak free (E331_F3b_f), at 13:19.
+
+## 11-06 14:20 Bmad check of the BC20 model's E331 fit (data/s2e_probe_E331_gb/score.json): the sextupole pull is mostly not real
+- 474 / 474 Bmad rows (fitted and reset states of E331_G_bc20_vb10, 237 steps each). Scored with stageF_score_bmad_probe.py on CPU. Image distance to the measured images (TV, lower is better), all 12 streaked runs:
+
+| State | Sextupoles S1 / S2 / S3 (kG) | Bmad vs measured | Surrogate vs measured | Surrogate vs Bmad |
+|---|---|---|---|---|
+| Old frame, reset (fc_reset) | 2089 / -3954 / -1088 (S2E golden) | 1.26 | 1.14 | 0.44 |
+| Old frame, fitted (fc, warm-started control, streak free) | ~2081 / -3958 / -1087 | 0.88 | 0.71 | 0.60 |
+| Old frame, fitted, frozen (frz) | ~2072 / -3975 / -1088 | 0.91 | 0.71 | 0.63 |
+| MFFF, reset (gb_reset) | 1400 / -3200 / -1150 (04-15 readbacks) | 1.63 | 1.55 | 0.73 |
+| MFFF, fitted (gb, BC20 model, streak bounded) | 665 / -2963 / -1502 (L), 558 / -3058 / -1679 (R) | 1.27 | 0.70 | 1.13 |
+
+- The surrogate says the fit cuts the image distance by 55 % (1.55 -> 0.70); Bmad says 22 % (1.63 -> 1.27). Bmad at the BC20 fitted state is worse than Bmad at the old-frame fitted state in every one of the 12 runs (1.13-1.36 vs 0.73-0.96).
+- At the fitted state the surrogate and Bmad disagree more than either does with the data (1.13). Bmad's bunch separation drops to 0.78x measured (surrogate 0.95x), and Bmad's per-band widths go to 1.9x / 1.7x measured (surrogate 1.65x / 0.93x). Bunch lengths from the same beams: the BC20 model's witness is 0.61x Bmad's at the fitted state (0.76x at reset), drive 1.10x. So the fit went where the BC20 model is most wrong (S1EL ~665 kG, below its measured region 1000-1700).
+- A second finding: Bmad at the machine's own sextupoles (the 04-15 readbacks, which are also the "NOMINAL" rows of XTCAV_analysis/elog_entries/2bunch slice param strength scans.xlsx) matches E331 worse than Bmad at the S2E golden sextupoles (1.63 vs 1.26 at reset). The reset rows also differ in the launch quads (LI19 851 / 871 at the readbacks -63.8 / 42.5 kG vs the lattice defaults), the FF correctors (readbacks vs ~0) and symmetric vs independent L/R sextupoles, so the sextupoles are not yet isolated. The local elog has no 05-01 sextupole values (the 4/22-5/1 entries show sextupole scans during the run).
+- The old-frame from-scratch model's moments on these beams are not usable: every row is outside its input box (it was trained around the golden sextupoles), so its spacing comes out negative.
+- What this means: the MFFF fits' E331 improvement over the old frame (0.288 vs 0.307) is mostly the surrogate extrapolating, not a better machine state. The old-frame fitted states remain the best Bmad match to E331 (0.88-0.91).

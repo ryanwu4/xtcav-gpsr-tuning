@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 13:30
+Last updated: 11-06 14:40
 
 ## Models
 
@@ -22,7 +22,7 @@ Times are estimates.
 | GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | | ~17:45 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~20:30 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~23:00 |
-| CPU | Score the Bmad run at the BC20 model's fitted and reset E331 states against the surrogate and the measured images | s2e_probe_E331_gb | 12:58 | ~13:45 |
+| CPU | idle | | | |
 | GPU 0 | From-scratch MFFF model training, 200 epochs | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:30 |
 | GPU 0 | Then: export, Bmad-probe scores, E331 fit and joint fit, streak bounded | E331_G_scratch_vb10, E300+E331_B_G_scratch_vb10 | Sat ~08:30 | Sat ~13:30 |
 
@@ -40,7 +40,16 @@ Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200
 | E331 only, streak bounded | Old-frame models | 0.307-0.309 | -8 % |
 | E331 only, streak free | Warm-started control | 0.2911 | -40 % |
 
-- Bmad run at the BC20 model's fitted E331 state: 474 / 474 rows done 12:56; scoring in progress.
+- Bmad check of the BC20 model's E331 fit (done 14:20): the sextupole pull is mostly not real. Image distance to the measured images, lower is better:
+
+| Machine state | Bmad | Surrogate |
+|---|---|---|
+| Old frame (golden sextupoles), reset | 1.26 | 1.14 |
+| Old frame, fitted (warm-started control) | **0.88** | 0.71 |
+| MFFF (04-15 readback sextupoles), reset | 1.63 | 1.55 |
+| MFFF, fitted (BC20 model) | 1.27 | 0.70 |
+
+  The surrogate claims a 55 % improvement, Bmad sees 22 %. Bmad also matches E331 worse at the machine's readback sextupoles than at the S2E golden ones (not yet isolated from the launch quads and correctors).
 
 ## Terms
 
