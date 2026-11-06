@@ -412,3 +412,20 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Per run: the L2 scan gain falls (median 1.12 -> 0.95 c_b3w2, 0.98 -> 0.81 control, 1.11 -> 0.96 joint B, 1.15 -> 0.96 joint A) and typical per-run L1 shifts grow (|median| 0.38 -> 0.58, 0.44 -> 0.61, 0.41 -> 0.58 deg); the fitted blur falls.
   - Relaxed: Q5FF (+3.20 -> +1.21 on c_b3w2), L1EnergyOffset (-1.0..-1.3 -> -0.4).
   - Sum of squared E331 pulls 27.1 -> 36.7 (c_b3w2), 13.6 -> 20.4 (control), 25.4 -> 28.3 (joint B), 21.3 -> 29.6 (joint A), and the image loss still rises: no combination within the priors replaces the ~40 % streak scale.
+- 11-05 20:39 E300+E331_B_F3b_fc_vb10 (control, joint B, streak bounded +-10 %): img 0.352 (unbounded 0.340), E300 fit TV 0.707 (0.714), E331 fit TV 0.744 (0.734), E331 held-out 0.803 (0.775), sep 1.01, streak -7.8 %. Same take-over pattern as E331 alone: Q3FF -1.09 -> -1.79 sigma, Q4FF -0.03 -> -0.64, laser timing -0.32 -> -0.88, gun phase -0.14 -> +0.60, charge -0.07 -> -0.60; L2 scan gain median 0.99 -> 0.83; L1EnergyOffset relaxes -1.24 -> -0.38. E300 drive sigma_t pull +3.35 -> +3.53 (persists).
+- 11-05 ~21:40 Sector 20 optics from the deployment data (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8/optics_test_1744{19,621}.json: 22 supply readbacks live 11-05 vs TEST_15668 04-15) against the fit priors (configs/fit_stageD2_15673.yaml sigmas; prior centres = the CNF bundle's baseline row) and the CNF box (scratch orient/s20_priors.py, corr_priors.py, sext_test.py):
+
+  | knob | prior centre (both sessions) | prior sigma | CNF box | 04-15 DAQ | 11-05 live | live - centre |
+  |---|---|---|---|---|---|---|
+  | Q5FF (fitted) | -72.19 | 0.36 | [-79.4, -65.0] | -72.19 | -84.55 | -12.4 kG (-34 sigma, outside box) |
+  | Q4FF (fitted) | -81.24 | 0.41 | [-89.4, -73.1] | -81.25 | -77.67 | +3.6 (+9 sigma) |
+  | Q3FF (fitted) | 99.23 | 0.50 | [89.3, 109.2] | 99.23 | 110.45 | +11.2 (+22 sigma, outside box) |
+  | S1EL (fitted) | 2089.5 (golden 2024-10-14) | 10.5 | [300, 2300] | 1400.0 | 1200.0 (S1ER 1200) | -889 (-85 sigma); 04-15 already -689 (-66 sigma) |
+  | S2EL (fitted) | -3954.4 (golden) | 19.8 | [-4400, -1500] | -3199.9 | -3199.9 (S2ER -3397.2) | +754 (+38 sigma), same on 04-15 |
+  | S3EL (fitted) | -1088.0 (golden) | 5.4 | [-2000, -200] | -1150.0 | -1150.0 | -62 (-11 sigma), same on 04-15 |
+  | XC1FF / XC3FF / YC1FF / YC2FF (not fitted) | +0.0024 / +0.0015 / -0.0053 / -0.0036 | - | about +-0.005 | +0.073 / +0.022 / +0.085 / -0.040 | +0.0075 / +0.030 / +0.039 / -0.0064 | 04-15 all outside the box; 11-05 three of four |
+
+  - Downstream of XTCAVF (the fixed Cheetah segment): Q2FF -10 %, Q1FF -3 %, Q0FF +12 % vs 04-15; Q0D / Q1D / Q2D and B5D36 identical to 04-15 (<= 0.001 %). LI19 871 (BC20 launch, not a CNF knob) +9.5 %. For E331 the 05-01 06:40 printout had the 04-15 FF quads (stageE_log 11-02) and no sextupole readbacks.
+  - The E300 DAQ recorded the sextupole supplies, but the fits' base row is the bundle's golden baseline, so the E300 sextupole priors are centred 11-66 sigma away from the machine. The FF quad priors (0.5 %) hold only if the 04-15 / 06:40 settings held; today's configuration differs by 4-17 %.
+  - Effect on the streak issue (surrogate at the E331 control fitted state, fitted-window medians, sextupoles moved symmetrically): energy-gated separation / measured at nominal streak 1.67 -> 1.79 with the 04-15 sextupoles, 1.80 with today's (fitted streak 1.02 -> 1.10 / 1.12); drive sigma_z 85 -> 91 um, witness unchanged. The FF quads at today's values (Q5FF / Q3FF clipped to the box): 1.60. So the measured sextupoles make the excess ~8 % worse, not better; neither explains the ~1.6x.
+  - Deployment: today's machine is outside the CNF box in Q5FF, Q3FF and three FF correctors, the S2E cannot represent the S2EL / S2ER asymmetry (symmetricSextupoleStrengths), and the changed Q2FF / Q1FF / Q0FF change the TCAV-to-screen streak, so the calibration has to be re-measured (the in-data jitter slope works live).
