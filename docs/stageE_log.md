@@ -375,3 +375,13 @@ Scratch scripts and outputs: /tmp/claude-1011/-home-rwu4-photoinjector-rl/8dff37
   - Separation surrogate / Bmad 1.01 at the fitted streak (per run 0.71-1.42), 1.05 at nominal; Bmad / measured at nominal 1.84 (surrogate 1.90). Centroid spacing surrogate / Bmad 0.97.
   - Witness sigma_z surrogate / Bmad 0.70 (all three measures), drive 1.00-1.04.
   - Lobe streak length / measured at nominal streak, surrogate; Bmad: witness 1.93; 2.02, drive 1.37; 1.60. Image TV vs measured at the fitted streak: surrogate 0.71, Bmad 0.91; surrogate vs Bmad 0.63.
+- 11-05 18:40 E331_F3b_fc_vb10 (warm control, E331 alone, streak bounded +-10 % tanh, 3(b) flags, 1 restart, 121 min):
+
+  | fit | img | E331 fit TV | E331 held-out | sep | streak | L2 / L1 session | sigma_t W / D pull | max pull |
+  |---|---|---|---|---|---|---|---|---|
+  | E331_F3b (c_b3w2) | 0.285 | 0.684 | 0.738 | 1.02 | -39.7 % | +5.47 / -1.66 | | +3.20 Q5FF |
+  | E331_F3b_vb10 (c_b3w2) | 0.307 | 0.751 | 0.816 | 1.02 | -7.8 % | +5.38 / -1.72 | | -3.20 Q3FF |
+  | E331_F3b_fc (control) | 0.291 | 0.723 | 0.761 | 1.02 | -39.6 % | +5.53 / -1.48 | +0.59 / +0.55 | -2.16 drive_fraction |
+  | E331_F3b_fc_vb10 (control) | 0.309 | 0.746 | 0.798 | 1.01 | -7.9 % | +5.36 / -1.61 | +0.53 / +0.26 | -2.70 Q3FF |
+
+  - Same as on c_b3w2: the bound holds the streak at its edge (-7.9 %), the separation is still matched (1.01) through the other freedom, and the images get worse (held-out 0.798 vs 0.761). Consistent with the Bmad probes (11-05 17:10): the nominal-streak S2E separation and lobe lengths don't fit the images, so the fit pays for the bound in image loss.
