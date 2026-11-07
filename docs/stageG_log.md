@@ -207,3 +207,4 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Largest pulls. E300: laser timing +2.1, L0B phase +2.0, gun phase -1.8, gun field -1.8, L3 energy +1.3. E331: about the same as its E331-only fit (drive_fraction -2.5, L0B energy -2.0, witness delay -2.0, L1 energy -2.0, truncation radius -1.9, cathode spot size -1.7).
 - As with the other models, the joint fit's E331 part (0.296) comes out a little better than the E331-only fit (0.303).
 - GPU 1 moved on to the same model's joint fit, streak free, at 18:56 (pid 331585), the last GPU 1 job. Expected ~21:00-22:00.
+- 19:24: training epochs 71-74 took 378-419 s (6.3-7.0 min) against 6.0-6.3 min before the CPU conformal job (100 Impact-T workers at nice 10, load ~104 on 128 cores) started at 17:07. New estimates: training ends Sat ~09:00-09:45, from-scratch MFFF model's E331 fit ~11:00-12:30, its joint fit ~13:00-15:15.

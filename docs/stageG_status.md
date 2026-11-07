@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 19:00
+Last updated: 11-06 19:26
 
 GPU rule (Ryan 11-06): from Saturday morning every GPU job (training, fits, probe scoring) runs on GPU 0 and GPU 1 stays free, until he says otherwise.
 
@@ -24,9 +24,9 @@ Times are estimates.
 | GPU 1 | Kept free | | Sat ~00:00 | |
 | CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; twobunch-s2e-rl conformal/, branch conformal) | narrow_uniform_2026-11-06 | Fri 17:28 | Sat ~03:00-06:00 |
 | CPU (6 workers) | Reproduction check for that set (4 training rows re-run, must match exactly) | repro_check_2026-11-06 | Fri 17:28 | done 18:44, passed: all 4 rows bit-for-bit identical |
-| GPU 0 | From-scratch MFFF model training, 200 epochs (epoch 49 at 16:28, 6.0-6.3 min / epoch) | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:15 |
-| GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | Sat ~08:30 | Sat ~10:00-11:00 |
-| GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sat ~10:00-11:00 | Sat ~12:00-14:00 |
+| GPU 0 | From-scratch MFFF model training, 200 epochs (epoch 74 at 19:24; 6.0-6.3 min / epoch before 17:07, 6.3-7.0 since the CPU conformal job started) | xtcav24g_mfff_scratch200 | 11:22 | Sat ~09:00-09:45 |
+| GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | Sat ~09:15-10:00 | Sat ~11:00-12:30 |
+| GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sat ~11:00-12:30 | Sat ~13:00-15:15 |
 
 Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200.sh (training) then scripts/stageG_scratch200_onegpu.sh (export, probe scores, both fits one after the other; runs detached, pid 271682), CPU = scripts/stageF_bmad_probe_run.sh then scripts/stageG_probe_gb_after.sh. Logs in results/stageF/logs/.
 
