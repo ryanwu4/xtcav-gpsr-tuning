@@ -199,3 +199,11 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - scripts/stageG_scratch200_onegpu.sh replaces stageG_scratch200_after.sh (stopped at 17:21 while it was still waiting for training; nothing had run). The fits and settings are unchanged, with CUDA_VISIBLE_DEVICES=0 set for the whole script. Started detached (setsid nohup, pid 271682, PPID 1, its own session), so it survives the Claude session. Same log file, results/stageF/logs/stageG_scratch200_after.log.
 - Expected: E331 fit ~Sat 10:00-11:00, joint fit ~Sat 12:00-14:00 (was ~11:30 in parallel). Tonight's GPU 1 queue (the old-frame model's two joint fits) is unchanged and ends before morning.
 - The status page's two CPU rows (conformal calibration set, 100 workers, and its reproduction check, both started 17:07) were written by Ryan's other Claude session for facet2-twobunch-conformal; this commit carried them. Box load ~106 on 128 cores since then, so tonight's fits (6 CPU workers each) may run a little slower.
+
+## 11-06 18:56 old-frame from-scratch model's joint E300 + E331 fit, streak bounded (E300+E331_B_F3b_f_vb10, cnf_f, 147 min)
+- Image loss 0.3423 (E300 0.5867, E331 0.2959). Same settings: BC20 MFFF model 0.3372 (0.632 / 0.281), widebox model 0.3508 (0.606 / 0.302), warm-started control 0.3520 (0.601 / 0.305); streak free, control 0.3404 (0.608 / 0.290) and widebox 0.3367.
+- Its E300 part, 0.587, is the best E300 match of any joint fit so far (0.601-0.632 before). Its E331 part beats every other old-frame fit with the streak bounded. The BC20 model's lower total comes from E331, and the 14:20 Bmad check says that gain is mostly the surrogate extrapolating.
+- E331 streak -9.0 %, near the bound again (as in the E331-only fit, -8.9 %).
+- Largest pulls. E300: laser timing +2.1, L0B phase +2.0, gun phase -1.8, gun field -1.8, L3 energy +1.3. E331: about the same as its E331-only fit (drive_fraction -2.5, L0B energy -2.0, witness delay -2.0, L1 energy -2.0, truncation radius -1.9, cathode spot size -1.7).
+- As with the other models, the joint fit's E331 part (0.296) comes out a little better than the E331-only fit (0.303).
+- GPU 1 moved on to the same model's joint fit, streak free, at 18:56 (pid 331585), the last GPU 1 job. Expected ~21:00-22:00.

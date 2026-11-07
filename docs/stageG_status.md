@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 17:23
+Last updated: 11-06 19:00
 
 GPU rule (Ryan 11-06): from Saturday morning every GPU job (training, fits, probe scoring) runs on GPU 0 and GPU 1 stays free, until he says otherwise.
 
@@ -20,11 +20,10 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | 16:28 | ~19:00-21:00 |
-| GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~21:00-24:00 |
+| GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | 18:56 | ~21:00-22:00 |
 | GPU 1 | Kept free | | Sat ~00:00 | |
-| CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; facet2-twobunch-conformal) | narrow_uniform_2026-11-06 | Fri 17:07 | Sat ~02:00-05:00 |
-| CPU (6 workers) | Reproduction check for that set (4 training rows re-run, must match exactly) | repro_gate_2026-11-06 | Fri 17:07 | Fri ~18:15 |
+| CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; twobunch-s2e-rl conformal/, branch conformal) | narrow_uniform_2026-11-06 | Fri 17:28 | Sat ~03:00-06:00 |
+| CPU (6 workers) | Reproduction check for that set (4 training rows re-run, must match exactly) | repro_check_2026-11-06 | Fri 17:28 | done 18:44, passed: all 4 rows bit-for-bit identical |
 | GPU 0 | From-scratch MFFF model training, 200 epochs (epoch 49 at 16:28, 6.0-6.3 min / epoch) | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:15 |
 | GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | Sat ~08:30 | Sat ~10:00-11:00 |
 | GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sat ~10:00-11:00 | Sat ~12:00-14:00 |
@@ -36,6 +35,8 @@ Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200
 | Fit | Model | Image loss (E300 / E331) | Streak |
 |---|---|---|---|
 | Joint E300 + E331, streak bounded | BC20 fine-tuned MFFF model | 0.3372 (0.632 / 0.281) | -7 % |
+| Joint E300 + E331, streak bounded | Old-frame from-scratch model | 0.3423 (**0.587** / 0.296) | -9 % |
+| Joint E300 + E331, streak bounded | Widebox model | 0.3508 (0.606 / 0.302) | -8 % |
 | Joint E300 + E331, streak bounded | Warm-started control | 0.3520 (0.601 / 0.305) | -8 % |
 | Joint E300 + E331, streak free | Warm-started control | 0.3404 (0.608 / 0.290) | -38 % |
 | E331 only, streak bounded | BC20 fine-tuned MFFF model | 0.2882 | -7 % |
