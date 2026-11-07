@@ -191,5 +191,5 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Image loss 0.3031 (widebox model 0.3067, warm-started control 0.3087, BC20 MFFF model 0.2882; the same model with the streak free 0.2719).
 - Streak -8.9 %, near the +-10 % bound (the other bounded fits sat at -7.4 to -7.9 %).
 - With the streak held, the fit leans on the source instead: drive_fraction -2.5, cathode truncation radius -2.2, cathode spot size -2.1, L0B energy -2.1, L1 energy -1.9, witness pulse delay -1.9, L0B phase +1.6, solenoid -1.6. Q3FF goes from -1.7 (streak free) to -0.2. Sextupoles small.
-- Freeing the streak buys 0.031 on this model (0.3031 -> 0.2719), about the same as on the warm-started control (0.3087 -> 0.2911, 0.018) and the widebox model (0.3067 -> 0.2852, 0.022), so the streak pull does not depend on which old-frame model is used.
+- Freeing the streak buys 0.031 on this model (0.3031 -> 0.2719), a little more than on the warm-started control (0.3087 -> 0.2911, 0.018) and the widebox model (0.3067 -> 0.2852, 0.022). All three old-frame models want the streak about 40-47 % down.
 - GPU 1 moved on to the same model's joint E300 + E331 fit, streak bounded, at 16:28 (pid 217050). Training at epoch 49 (val loss 5.567), still on track for Sat ~07:30-08:15.
