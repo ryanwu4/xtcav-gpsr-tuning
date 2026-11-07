@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 17:25
+Last updated: 11-06 17:23
 
 GPU rule (Ryan 11-06): from Saturday morning every GPU job (training, fits, probe scoring) runs on GPU 0 and GPU 1 stays free, until he says otherwise.
 
