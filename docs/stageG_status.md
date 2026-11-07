@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-06 14:56
+Last updated: 11-06 16:35
 
 ## Models
 
@@ -18,13 +18,12 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | Old-frame from-scratch model, E331 fit, streak bounded | E331_F3b_f_vb10 | 14:55 | ~16:30-17:30 |
-| GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | | ~19:00-21:00 |
+| GPU 1 | Old-frame from-scratch model, joint fit, streak bounded | E300+E331_B_F3b_f_vb10 | 16:28 | ~19:00-21:00 |
 | GPU 1 | Old-frame from-scratch model, joint fit, streak free | E300+E331_B_F3b_f | | ~21:00-24:00 |
 | GPU 1 | idle | | Sat ~00:00 | Sat ~08:30 |
 | GPU 1 | From-scratch MFFF model, joint E300 + E331 fit, streak bounded (starts when the model is exported and the GPU 1 queue is done) | E300+E331_B_G_scratch_vb10 | Sat ~08:30 | Sat ~10:30-11:30 |
 | CPU | idle | | | |
-| GPU 0 | From-scratch MFFF model training, 200 epochs (epoch 33 at 14:47, 6.3 min / epoch) | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:15 |
+| GPU 0 | From-scratch MFFF model training, 200 epochs (epoch 49 at 16:28, 6.0-6.3 min / epoch) | xtcav24g_mfff_scratch200 | 11:22 | Sat ~08:15 |
 | GPU 0 | Then: export, Bmad-probe scores, E331 fit, streak bounded | E331_G_scratch_vb10 | Sat ~08:30 | Sat ~10:00-11:00 |
 
 Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200.sh (training) then scripts/stageG_scratch200_after.sh (export, probe scores, both fits), CPU = scripts/stageF_bmad_probe_run.sh then scripts/stageG_probe_gb_after.sh. Logs in results/stageF/logs/.
@@ -38,7 +37,8 @@ Scripts: GPU 1 = scripts/stageG_gpu1_queue.sh, GPU 0 = scripts/stageG_scratch200
 | Joint E300 + E331, streak free | Warm-started control | 0.3404 (0.608 / 0.290) | -38 % |
 | E331 only, streak bounded | BC20 fine-tuned MFFF model | 0.2882 | -7 % |
 | E331 only, streak bounded | Early MFFF model, five new inputs held | 0.2879 | -7 % |
-| E331 only, streak bounded | Old-frame models | 0.307-0.309 | -8 % |
+| E331 only, streak bounded | Old-frame from-scratch model | 0.3031 | -9 % |
+| E331 only, streak bounded | Widebox model / warm-started control | 0.3067 / 0.3087 | -8 % |
 | E331 only, streak free | **Old-frame from-scratch model** | **0.2719** | -47 % |
 | E331 only, streak free | Warm-started control | 0.2911 | -40 % |
 
