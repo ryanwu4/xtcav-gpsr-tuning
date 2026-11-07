@@ -193,3 +193,8 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - With the streak held, the fit leans on the source instead: drive_fraction -2.5, cathode truncation radius -2.2, cathode spot size -2.1, L0B energy -2.1, L1 energy -1.9, witness pulse delay -1.9, L0B phase +1.6, solenoid -1.6. Q3FF goes from -1.7 (streak free) to -0.2. Sextupoles small.
 - Freeing the streak buys 0.031 on this model (0.3031 -> 0.2719), a little more than on the warm-started control (0.3087 -> 0.2911, 0.018) and the widebox model (0.3067 -> 0.2852, 0.022). All three old-frame models want the streak about 40-47 % down.
 - GPU 1 moved on to the same model's joint E300 + E331 fit, streak bounded, at 16:28 (pid 217050). Training at epoch 49 (val loss 5.567), still on track for Sat ~07:30-08:15.
+
+## 11-06 17:21 one GPU from Saturday morning (Ryan)
+- Ryan: from Saturday morning every GPU job (training, state fits, probe scoring) runs on GPU 0 and GPU 1 stays free, until he says otherwise. Saturday's two fits run one after the other on GPU 0, E331 fit first. Each fit takes ~50 GB of the A100's 80 GB, so they cannot share the GPU.
+- scripts/stageG_scratch200_onegpu.sh replaces stageG_scratch200_after.sh (stopped at 17:21 while it was still waiting for training; nothing had run). The fits and settings are unchanged, with CUDA_VISIBLE_DEVICES=0 set for the whole script. Started detached (setsid nohup, pid 271682, PPID 1, its own session), so it survives the Claude session. Same log file, results/stageF/logs/stageG_scratch200_after.log.
+- Expected: E331 fit ~Sat 10:00-11:00, joint fit ~Sat 12:00-14:00 (was ~11:30 in parallel). Tonight's GPU 1 queue (the old-frame model's two joint fits) is unchanged and ends before morning.
