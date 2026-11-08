@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-08 13:40
+Last updated: 11-08 13:40 (probe row 13:35)
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -29,6 +29,7 @@ Times are estimates.
 | GPU 0 | From-scratch MFFF model training, resumed from epoch 91 | xtcav24g_mfff_scratch200 | Sat 22:40 | done Sun 11:51; exported c_g_scratch_ema 11:51 |
 | GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | probes 11:51-11:54 (see below), fit 11:54 | done 13:29 (95 min): image loss 0.3223, see Results |
 | GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sun 13:29 | Sun ~16:00-16:30 |
+| CPU (100 workers) | Bmad probe of the from-scratch MFFF model's E331 fit (fitted and reset states, 474 rows), then scored against the surrogate and the measured images (Ryan 11-08) | s2e_probe_E331_gs | Sun 13:33 | Sun ~17:00 |
 
 Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), running since 11-07 22:40 (pid 43238; a 22:39 start stopped at once because train.py refused to overwrite run.json, fixed in facet2-twobunch-cnf a24963e; the old run.json is kept as run_before_resume.json); log results/stageF/logs/stageG_resume_after_crash.log. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
 
