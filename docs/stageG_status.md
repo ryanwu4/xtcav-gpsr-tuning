@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-07 23:00
+Last updated: 11-07 23:30
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -25,10 +25,10 @@ Times are estimates.
 | GPU 1 | Kept free | | | |
 | CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; twobunch-s2e-rl conformal/, branch conformal) | narrow_uniform_2026-11-06 | Fri 17:28; server crash Fri ~21:20 with 400 of 1001 injector beams done (all 400 checked and kept); resumed Sat 19:39; stopped again by the Sat ~22:18 reboot with 700 done (all checked and kept); resumed Sat 22:42 | Sun ~04:30-05:30 |
 | CPU (6 workers) | Reproduction check for that set (4 training rows re-run, must match exactly) | repro_check_2026-11-06 | Fri 17:28 | done 18:44, passed: all 4 rows bit-for-bit identical |
-| GPU 0 | Old-frame from-scratch model, joint fit, streak free (was on GPU 1 at the crash, no result; re-run from the start, alongside the training) | E300+E331_B_F3b_f | Sat 22:43 | Sun ~01:45-02:45 |
-| GPU 0 | From-scratch MFFF model training, resumed from epoch 91 (epoch 92 re-done in 9.3 min with the fit above and the conformal job sharing the box, val paired 8.36 µm vs 8.37 before the crash; 107 epochs left, ~6.3-7 min each once the fit ends) | xtcav24g_mfff_scratch200 | Sat 22:40 | Sun ~10:30-12:00 |
-| GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | Sun ~10:30-12:00 | Sun ~13:00-14:30 |
-| GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sun ~13:00-14:30 | Sun ~15:30-17:30 |
+| GPU 0 | Old-frame from-scratch model, joint fit, streak free (was on GPU 1 at the crash, no result; re-run from the start, alongside the training) | E300+E331_B_F3b_f | Sat 22:43 | Sun ~02:00-03:30 (slower while it shares GPU 0) |
+| GPU 0 | From-scratch MFFF model training, resumed from epoch 91 (epochs 92-95 done by 23:23, val loss 3.85-4.03 and paired 8.36-8.59 µm, in the pre-crash range; ~11 min / epoch while the fit above shares GPU 0, ~6.3-7 min after) | xtcav24g_mfff_scratch200 | Sat 22:40 | Sun ~11:30-13:00 |
+| GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | Sun ~11:30-13:00 | Sun ~14:00-15:30 |
+| GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sun ~14:00-15:30 | Sun ~16:30-18:30 |
 
 Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), running since 11-07 22:40 (pid 43238; a 22:39 start stopped at once because train.py refused to overwrite run.json, fixed in facet2-twobunch-cnf a24963e; the old run.json is kept as run_before_resume.json); log results/stageF/logs/stageG_resume_after_crash.log. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
 
