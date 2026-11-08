@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-07 19:52
+Last updated: 11-07 20:00
 
 **Server crash Fri 11-06 ~21:20; rebooted Sat 10:53 onto kernel 7.0.0-42 without an NVIDIA module, so no GPU until the driver is installed (needs sudo: `sudo apt update && sudo apt install nvidia-driver-595-open linux-modules-nvidia-595-open-generic-hwe-24.04`, then `sudo modprobe nvidia`).** Every GPU job below waits for that; T = the time the driver comes back.
 
@@ -30,7 +30,7 @@ Times are estimates.
 | GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | T + ~13-14 h | T + ~15-16.5 h |
 | GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | T + ~15-16.5 h | T + ~17.5-19.5 h |
 
-Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), detached, pid 89460, waiting for the GPU driver; log results/stageF/logs/stageG_resume_after_crash.log. T = when the driver is back. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
+Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), not running: stopped 11-07 19:59 (Ryan will say when the GPUs are back, then it is relaunched); log results/stageF/logs/stageG_resume_after_crash.log. T = when the driver is back. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
 
 ## Results so far
 
