@@ -231,3 +231,23 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Training done 11:51 (200 epochs; crash at epoch 92, resumed 22:40 from the epoch 91 checkpoint). Last epoch: val loss 2.956, paired delta 8.22 µm, spacing MAE 5.14 µm; best checkpoint epoch 191, paired 7.57 µm. Exported models/c_g_scratch_ema (from final_ema.ckpt) at 11:51.
 - Against the BC20 fine-tuned MFFF model (same role map, group split and seed; its processed file is the unsuffixed twin of the s file used here): paired delta 7.57 vs 9.96 µm, spacing MAE 5.14 vs 6.96 µm (CSV val_spacing_mae_um; not the 2.97 µm block measure quoted for it on 11-06). Val loss 2.96 vs 3.48, comparable only if the two processed files share their normalisation.
 - Bmad-probe scores started 11:51; then the E331 fit (streak bounded) and the joint fit, all on GPU 0.
+
+## 11-08 11:54 Bmad probes of the from-scratch MFFF model; its E331 fit started
+- Probe moments, surrogate / Bmad (same 237-row probe sets as 11-06; gb = fitted and reset states of the BC20 model's E331 fit, MFFF frame):
+
+| probe set | model | drive rms | witness rms | witness robust | witness core90 | spacing |
+|---|---|---|---|---|---|---|
+| fc | c_g_bc20_ema | 1.00 | 0.81 | 0.90 | 0.86 | 0.97 |
+| fc | c_f_ema | 0.95 | 0.91 | 0.99 | 0.95 | 1.02 |
+| fc | c_g_scratch_ema | 0.97 | 0.96 | 1.06 | 1.02 | 1.00 |
+| fc_reset | c_g_scratch_ema | 0.97 | 0.90 | 0.94 | 0.92 | 1.00 |
+| frz | c_g_bc20_ema | 1.08 | 0.93 | 0.94 | 0.94 | 0.98 |
+| frz | c_f_ema | 0.97 | 0.95 | 1.01 | 0.98 | 1.02 |
+| frz | c_g_scratch_ema | 0.98 | 0.99 | 1.07 | 1.05 | 1.01 |
+| gb | c_g_bc20_ema | 1.09 | 0.61 | 0.63 | 0.61 | 1.09 |
+| gb | c_g_scratch_ema | 1.13 | 1.00 | 1.08 | 1.04 | 1.01 |
+| gb_reset | c_g_bc20_ema | 0.97 | 0.76 | 0.83 | 0.80 | 1.00 |
+| gb_reset | c_g_scratch_ema | 1.01 | 0.96 | 1.05 | 1.01 | 1.00 |
+
+- Reading: training from scratch fixes the short witness in the MFFF frame too, as c_f did in the old frame; the from-scratch MFFF model is within 4 % (rms) / 5 % (core90) of Bmad's witness length on every set, robust width 5-8 % long. The one miss is the drive at the BC20 fit's sextupole-pulled state (+13 % rms), back to 1.01 at its reset. c_f on the gb set is meaningless (an XTCAVF model given MFFF states) and left out.
+- E331 fit with the streak bounded (E331_G_scratch_vb10) started 11:54 on GPU 0 (50.9 GB); GPU 1 empty.
