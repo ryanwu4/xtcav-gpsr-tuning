@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-08 04:35
+Last updated: 11-08 12:00
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -14,7 +14,7 @@ GPU rule (Ryan 11-06): from Saturday morning every GPU job (training, fits, prob
 | Old-frame from-scratch model | c_f_ema | XTCAVF | from scratch, 300 epochs | done 11-06 09:41 |
 | Early MFFF model | c_g_early_ema | MFFF | warm-started from the control, 40 epochs | done 11-06 01:24 |
 | BC20 fine-tuned MFFF model | c_g_bc20_ema | MFFF | early MFFF model + 20 epochs with the BC20 block | done 11-06 09:10 |
-| From-scratch MFFF model | c_g_scratch_ema | MFFF | from scratch, 200 epochs, pool + BC20 block | stopped by the crash at epoch 92; resumed Sat 22:40 from the epoch 91 checkpoint (GPU 0) |
+| From-scratch MFFF model | c_g_scratch_ema | MFFF | from scratch, 200 epochs, pool + BC20 block | done Sun 11:51 (crash at epoch 92, resumed Sat 22:40 from the epoch 91 checkpoint); val paired 7.57 µm at best (epoch 191), spacing MAE 5.1 µm (BC20 model 9.96 / 7.0 on the same validation rows) |
 
 ## Queue
 
@@ -23,12 +23,12 @@ Times are estimates.
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
 | GPU 1 | Kept free | | | |
-| CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; twobunch-s2e-rl conformal/, branch conformal) | narrow_uniform_2026-11-06 | Fri 17:28; server crash Fri ~21:20 with 400 of 1001 injector beams done (all 400 checked and kept); resumed Sat 19:39; stopped again by the Sat ~22:18 reboot with 700 done (all checked and kept); resumed Sat 22:42; all injector beams done ~01:30 (last one finishing), Bmad rows started ~01:14, ~16 min each on 100 workers, first row checked | Sun ~04:00-04:30 |
+| CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; twobunch-s2e-rl conformal/, branch conformal) | narrow_uniform_2026-11-06 | Fri 17:28; server crash Fri ~21:20 with 400 of 1001 injector beams done (all 400 checked and kept); resumed Sat 19:39; stopped again by the Sat ~22:18 reboot with 700 done (all checked and kept); resumed Sat 22:42 | done Sun 04:37: 1000 of 1000 rows succeeded, 0 failed; checksums written and verified, data read-only (not committed yet) |
 | CPU (6 workers) | Reproduction check for that set (4 training rows re-run, must match exactly) | repro_check_2026-11-06 | Fri 17:28 | done 18:44, passed: all 4 rows bit-for-bit identical |
 | GPU 0 | Old-frame from-scratch model, joint fit, streak free (re-run after the crash, alongside the training) | E300+E331_B_F3b_f | Sat 22:43 | done Sun 04:26 (339 min, 2.3x its time alone): image loss 0.3178, see Results |
-| GPU 0 | From-scratch MFFF model training, resumed from epoch 91 (epoch 123 done 04:20, val loss 3.37, paired 8.08 µm; 10.6 min / epoch while the fit shared GPU 0, ~6.3-7 min now; 76 epochs left) | xtcav24g_mfff_scratch200 | Sat 22:40 | Sun ~12:00-13:30 |
-| GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | Sun ~12:00-13:30 | Sun ~14:30-16:00 |
-| GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sun ~14:30-16:00 | Sun ~17:00-18:30 |
+| GPU 0 | From-scratch MFFF model training, resumed from epoch 91 | xtcav24g_mfff_scratch200 | Sat 22:40 | done Sun 11:51; exported c_g_scratch_ema 11:51 |
+| GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | probes from 11:51, fit Sun ~12:15 | Sun ~14:00-15:00 |
+| GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | Sun ~14:00-15:00 | Sun ~16:30-17:30 |
 
 Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), running since 11-07 22:40 (pid 43238; a 22:39 start stopped at once because train.py refused to overwrite run.json, fixed in facet2-twobunch-cnf a24963e; the old run.json is kept as run_before_resume.json); log results/stageF/logs/stageG_resume_after_crash.log. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
 
