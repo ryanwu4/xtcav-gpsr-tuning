@@ -30,7 +30,7 @@ Times are estimates.
 | GPU 0 | Then: export, Bmad-probe scores, from-scratch MFFF model's E331 fit, streak bounded | E331_G_scratch_vb10 | T + ~13-14 h | T + ~15-16.5 h |
 | GPU 0 | Then: from-scratch MFFF model, joint E300 + E331 fit, streak bounded | E300+E331_B_G_scratch_vb10 | T + ~15-16.5 h | T + ~17.5-19.5 h |
 
-Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), detached, pid 89460, waiting for the GPU driver; log results/stageF/logs/stageG_resume_after_crash.log. T = when the driver is back. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) is suspended, pid 87667 (SIGSTOP); Ryan decides whether to remove it (`kill -KILL 87667`). If it is resumed after the training has started, its guard makes it exit. Logs in results/stageF/logs/.
+Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), detached, pid 89460, waiting for the GPU driver; log results/stageF/logs/stageG_resume_after_crash.log. T = when the driver is back. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
 
 ## Results so far
 
