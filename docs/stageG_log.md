@@ -251,3 +251,9 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 
 - Reading: training from scratch fixes the short witness in the MFFF frame too, as c_f did in the old frame; the from-scratch MFFF model is within 4 % (rms) / 5 % (core90) of Bmad's witness length on every set, robust width 5-8 % long. The one miss is the drive at the BC20 fit's sextupole-pulled state (+13 % rms), back to 1.01 at its reset. c_f on the gb set is meaningless (an XTCAVF model given MFFF states) and left out.
 - E331 fit with the streak bounded (E331_G_scratch_vb10) started 11:54 on GPU 0 (50.9 GB); GPU 1 empty.
+
+## 11-08 13:29 from-scratch MFFF model, E331 fit, streak bounded
+- E331_G_scratch_vb10 (95 min): image loss 0.3223, the worst of the bounded E331 fits (BC20 model 0.2882, early MFFF model 0.2879, old-frame from-scratch model 0.3031, widebox 0.3067, warm-started control 0.3087). Fitted-window TV 0.814, held-out 0.866, separation model / measured 1.01. Streak -8.6 %, L2 session +5.2 deg, L1 -1.6 deg.
+- Largest pulls: drive pulse length at the cathode (d2 sigma_t) -3.0 sigma, L2 energy offset -2.4, drive_fraction -2.3, L0AF phase +2.2, drive arrival (d2 avg_t) -2.0, S3ER dkG +1.7. The sextupoles stay near their readbacks (S3EL +0.8, S1EL -1.2; the BC20 model's fit pulled S3EL -3.1, S1EL -2.4).
+- Reading: the closer a model's bunch lengths are to Bmad, the worse it fits E331 (old frame: c_f 0.303 vs control 0.309 is the exception by a hair; MFFF: from-scratch 0.322 vs BC20 0.288 and early 0.288). With the Bmad check of 11-06 (Bmad itself at 1.27-1.64 image distance on these runs, the sextupole pull mostly not real), this points at the start-to-end model missing something for E331 that the earlier surrogates' short witness was partly absorbing. Without the sextupole pull the misfit moves into the injector (drive pulse length, L2 energy). Not checked in Bmad yet.
+- Joint E300 + E331 fit (streak bounded) started 13:29 on GPU 0.
