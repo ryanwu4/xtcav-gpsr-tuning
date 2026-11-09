@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 09:15
+Last updated: 11-09 12:15
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -28,8 +28,10 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | CPU / GPU 0 | Surrogate image loss at the true states (fit metric, vs Bmad's own images) | stageG_truth_loss.py | done 02:05: from-scratch model 0.582 (A) / 0.312 (B), BC20 model 0.484 / 0.278; the from-scratch fit's recovered A state scores 0.587 in the BC20 model |
 | GPU 0 | Real-data identified-directions fit | E331_G_scratch_sub05 | done 03:21 (112 min): fit loss 0.3805; **Bmad vs measured 1.00** (reset 1.56, full fit 1.50, BC20 fit 1.27), surrogate agrees with Bmad; witness long in Bmad (107 um rms) (log 08:20) |
 | GPU 0 | Recovery A, identified directions | E331_R_gb_sub05 | done 05:15: pull error 1.06 (truth 1.01), Bmad vs known-answer images 1.13 (prior 1.63, full fit 1.47) |
-| GPU 0 | Recovery B, full | E331_R_tB_full | done 07:01: fails, pull error 1.14 (truth 0.88); both surrogates prefer the fitted state over the truth |
-| GPU 0 | Recovery B identified directions, then real-data hand subsets (2), recovery A and B hand subsets (4) | E331_R_tB_sub05, E331_G_scratch_noinj, E331_G_scratch_noinjsext, E331_R_gb_noinj(sext), E331_R_tB_noinj(sext) | recovery B identified directions running since 07:01 (~09:00); the rest ~1.8 h each, in that order (to ~20:00) |
+| GPU 0 | Recovery B, full | E331_R_tB_full | done 07:01: fails, pull error 1.14 (truth 0.88); both surrogates prefer the fitted state over the truth ; Bmad vs known-answer images 0.75 (prior 1.63; surrogate claims 0.375) |
+| GPU 0 | Recovery B, identified directions | E331_R_tB_sub05 | done 08:45: pull error 0.88 (= truth); Bmad 0.80, surrogate 0.685 (honest) |
+| GPU 0 | Real data, injector frozen | E331_G_scratch_noinj | done 10:39: fit loss 0.3242 (full 0.3223); Bmad check running |
+| GPU 0 | Joint E300 + E331 sensitivity (shared-state coordinates) | results/stageG/identifiability/joint_scratch_prior | done 12:10: 20 directions at 5 % (E331 alone 16); E300 adds little |
 | CPU (60 workers) | Known-answer state B (inputs drawn at 1 sigma, seed 20261108, pull rms 0.88): Impact-T + Bmad at 237 steps, then its targets | s2e_probe_E331_tB, results/stageG/truth/tB | done 00:34: 237 ok, 0 failed; 237 targets |
 | CPU (60 workers) | Bmad checks, polled in priority order: the three real-data restricted fits, then Bmad at each recovery fit's recovered state (scored against the known-answer images) | s2e_probe_E331_{sub05,noinj,noinjsext}, s2e_probe_E331_R_* | done: recovery A full (03:34), real-data identified directions (05:21), recovery A identified directions (07:11); recovery B full running since 07:12 |
 | GPU 0 + CPU | New order (Ryan 11-09 ~08:40), file-driven queues since 08:48 (scripts/stageG_jobqueue_{gpu,cpu}.sh, lists in results/stageG/queue/): real-data hand subsets (2) -> identified-direction cuts 10 % / 2 % -> shared-state (variant A) joint E300 + E331 fit restricted to the directions both days' images see (sensitivity redone on both) -> retraining -> recovery hand subsets (4), knob prior 1e-2 / 1e-3 on recovery B, two-surrogate fits (3); each Bmad-checked | E331_G_scratch_noinj (running since 08:45), ... | ~1.8 h per fit |
