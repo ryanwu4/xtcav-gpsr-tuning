@@ -264,3 +264,19 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - The E331 state repeats its E331-only fit: drive pulse length -3.0 sigma, L2 energy -2.4, drive_fraction -2.2, L0AF phase +2.1, S3ER dkG +1.7; streak -8.6 %. E300 state: MTE -1.6, gun phase -1.6, gun field -1.2, S2EL +1.2, laser timing +1.1 (BC20 joint: gun phase -1.6, laser timing +1.6, S1EL x-offset +1.5, gun field -1.4).
 - So the from-scratch MFFF model, the one closest to Bmad in bunch length, fits both sessions worst, E300 included (0.649 vs 0.587-0.632). scripts/stageG_resume_parallel.sh finished 15:59; both GPUs idle.
 - Bmad probe s2e_probe_E331_gs: 474 / 474 rows done 15:36 (2.0 h); scoring on CPU since 15:36.
+
+## 11-08 16:52 Bmad check of the from-scratch MFFF model's E331 fit (data/s2e_probe_E331_gs/score.json): the fit's gain is almost all surrogate error
+- 474 / 474 Bmad rows (fitted and reset states of E331_G_scratch_vb10, 237 steps each; 2.0 h on 100 workers), scored on CPU (76 min). Image distance to the measured images (TV, lower is better), medians over all 12 streaked runs, at the fit's streak (-8.6 %) and at the nominal streak; BC20 rows from 11-06 for comparison:
+
+| State | Surrogate | Bmad, fit's streak | Bmad, nominal streak | Surrogate vs Bmad | Separation surrogate / Bmad vs measured | Witness band width surrogate / Bmad vs measured | Drive band width surrogate / Bmad vs measured |
+|---|---|---|---|---|---|---|---|
+| From-scratch MFFF, reset (gs_reset) | 1.55 | 1.56 | 1.59 | 0.64 | 1.35 / 1.41 | 1.80 / 1.56 | 0.95 / 1.10 |
+| From-scratch MFFF, fitted (gs) | 0.80 | 1.50 | 1.54 | 1.35 | 0.95 / 0.73 | 1.78 / 3.19 | 0.95 / 1.87 |
+| BC20, reset (gb_reset) | 1.55 | 1.63 | 1.64 | 0.73 | 1.26 / 1.34 | 1.89 / 1.50 | 0.91 / 1.05 |
+| BC20, fitted (gb) | 0.70 | 1.27 | 1.29 | 1.13 | 0.95 / 0.78 | 1.65 / 1.90 | 0.93 / 1.69 |
+
+- Surrogate: -48 % from reset to fitted; Bmad: -4 % (fitted better on 9 of 12 runs, worse on 16025, 16027, 16032). For the BC20 fit it was -55 % vs -22 %.
+- At the reset state the from-scratch MFFF model is the closest emulator of Bmad yet (0.64 between them; separation 0.99x Bmad, spacing 1.00x), and both are ~1.55 from the data. So at the machine's readback state, the start-to-end model is as far from the E331 images as the surrogate is.
+- The fit's injector pulls (drive pulse length -3.0 sigma, L2 energy -2.4, drive_fraction -2.2, L0AF phase +2.1) lengthen Bmad's witness to 69.7 µm rms (reset 39.5); the surrogate gives 0.87x of that (moments on the probe beams), and in the images Bmad's witness band is 3.2x the measured width (surrogate 1.8x). Bmad's separation drops to 0.73x measured (surrogate 0.95x). So, as with the BC20 fit's sextupole pull, the fit found a state where the surrogate is wrong in its favour.
+- Bunch-length moments on these beams (surrogate / Bmad): from-scratch MFFF model, fitted: drive 1.02, witness 0.87 rms / 0.91 core90; reset: drive 1.01, witness 0.95 / 1.01. BC20 model, fitted: drive 0.84, witness 0.68; reset: 0.97, 0.76.
+- Reading: neither MFFF fit finds a state that Bmad likes much better than its reset (best: the BC20 fitted state, 1.27). Since the from-scratch model tracks Bmad well at reset, the E331 misfit is mainly Bmad's (start-to-end model or its readback inputs), not the surrogate's. The open sextupole isolation run of 11-06 (readback vs golden sextupoles, launch quads, FF correctors, symmetric vs independent L/R) is the next Bmad question.
