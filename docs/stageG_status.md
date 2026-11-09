@@ -1,10 +1,10 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-08 22:15
+Last updated: 11-08 22:45
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
-GPU rule (Ryan 11-06): from Saturday morning every GPU job (training, fits, probe scoring) runs on GPU 0 and GPU 1 stays free, until he says otherwise.
+GPU rule (Ryan 11-06, made permanent 11-08): every GPU job (training, fits, probe scoring) runs on GPU 0; GPU 1 is reserved for Ryan indefinitely.
 
 ## Models
 
@@ -22,7 +22,7 @@ Times are estimates.
 
 | Where | Job | Tag | Start | End |
 |---|---|---|---|---|
-| GPU 1 | Kept free | | | |
+| GPU 1 | Reserved for Ryan (indefinitely, 11-08) | | | |
 | CPU (100 workers) | Conformal calibration set, deployed-model box (1000 independent simulations; twobunch-s2e-rl conformal/, branch conformal) | narrow_uniform_2026-11-06 | Fri 17:28; server crash Fri ~21:20 with 400 of 1001 injector beams done (all 400 checked and kept); resumed Sat 19:39; stopped again by the Sat ~22:18 reboot with 700 done (all checked and kept); resumed Sat 22:42 | done Sun 04:37: 1000 of 1000 rows succeeded, 0 failed; checksums written and verified, data read-only (not committed yet) |
 | CPU (6 workers) | Reproduction check for that set (4 training rows re-run, must match exactly) | repro_check_2026-11-06 | Fri 17:28 | done 18:44, passed: all 4 rows bit-for-bit identical |
 | GPU 0 | Old-frame from-scratch model, joint fit, streak free (re-run after the crash, alongside the training) | E300+E331_B_F3b_f | Sat 22:43 | done Sun 04:26 (339 min, 2.3x its time alone): image loss 0.3178, see Results |

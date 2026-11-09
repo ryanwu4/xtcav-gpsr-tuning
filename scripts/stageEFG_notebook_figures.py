@@ -198,7 +198,7 @@ def fig_scoreboard(plt):
             ax.plot([rows[(n, "free")]["E331 fit TV"], rows[(n, "bounded")]["E331 fit TV"]], [yy, yy], color=FAINT, lw=1.2,
                     zorder=1)
     ax.set_title("E331 fitted on its own")
-    ax.set_xlabel("image error (TV), median over the 12 streaked runs")
+    ax.set_xlabel("surrogate's image error (TV), median over the 12 streaked runs")
     ax.set_yticks(y, ylab)
     ax.set_xlim(0.6, 1.1)
     _clean(ax)
@@ -213,7 +213,7 @@ def fig_scoreboard(plt):
                 ax.plot(v, yy + dy, mk if mk == "x" else ("s" if sess == "E300" else "o"), ms=6.5 if mk != "x" else 6,
                         mfc=("white" if key == "free" else c) if mk != "x" else c, mec=c, mew=1.4, zorder=3)
     ax.set_title("E300 + E331 fitted together")
-    ax.set_xlabel("image error (TV), median over each session's runs")
+    ax.set_xlabel("surrogate's image error (TV), median over each session's runs")
     ax.set_xlim(0.6, 1.1)
     _clean(ax)
     from matplotlib.lines import Line2D
