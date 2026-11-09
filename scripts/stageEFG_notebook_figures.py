@@ -217,13 +217,15 @@ def fig_scoreboard(plt):
     ax.set_xlim(0.6, 1.1)
     _clean(ax)
     from matplotlib.lines import Line2D
-    h = [Line2D([], [], ls="", marker="o", ms=7, mfc=BLUE, mec=BLUE, label="E331, streak bounded (±10 %)"),
-         Line2D([], [], ls="", marker="o", ms=7, mfc="white", mec=BLUE, mew=1.4, label="E331, streak free"),
-         Line2D([], [], ls="", marker="x", ms=6, mec=BLUE, mew=1.4, label="E331, Stage E (before the L2 anchor fix)"),
-         Line2D([], [], ls="", marker="s", ms=6.5, mfc=ORANGE, mec=ORANGE, label="E300, streak bounded"),
-         Line2D([], [], ls="", marker="s", ms=6.5, mfc="white", mec=ORANGE, mew=1.4, label="E300, streak free"),
-         Line2D([], [], ls="", marker="x", ms=6, mec=ORANGE, mew=1.4, label="E300, Stage E")]
-    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=7.8, bbox_to_anchor=(0.6, 0.0))
+    axs[1].annotate("E300: Stage E, free and bounded\nall at 0.71 (markers coincide)", xy=(0.712, y[0] - 0.12),
+                    xytext=(0.80, y[0] - 0.55), fontsize=7, color=MUTED, arrowprops=dict(arrowstyle="-", color=FAINT, lw=0.8))
+    h = [Line2D([], [], ls="", marker="o", ms=7, mfc=BLUE, mec=BLUE, label="E331"),
+         Line2D([], [], ls="", marker="s", ms=6.5, mfc=ORANGE, mec=ORANGE, label="E300"),
+         Line2D([], [], ls="", marker="o", ms=7, mfc=MUTED, mec=MUTED, label="filled: E331 streak bounded ±10 %"),
+         Line2D([], [], ls="", marker="o", ms=7, mfc="white", mec=MUTED, mew=1.4, label="open: E331 streak free"),
+         Line2D([], [], ls="", marker="x", ms=6, mec=MUTED, mew=1.4, label="×: Stage E, before the L2 anchor fix")]
+    fig.legend(handles=h, loc="lower center", ncol=5, frameon=False, fontsize=7.5, bbox_to_anchor=(0.56, 0.02),
+               columnspacing=1.2, handletextpad=0.3)
     fig.subplots_adjust(left=0.27, right=0.985, top=0.92, bottom=0.3)
     fig.savefig(OUT / "scoreboard.png", dpi=170)
     plt.close(fig)
@@ -263,7 +265,7 @@ def fig_bmad_check(plt):
                             fontsize=7, color=MUTED)
     axs[0].set_yticks(y, [c[0] for c in checks])
     axs[0].set_title("Image error against the measured E331 images")
-    axs[0].set_xlabel("TV, median over the 237 fitted steps (fit's own streak)")
+    axs[0].set_xlabel("TV, median over all 237 fitted steps (fit's own streak)")
     axs[0].set_xlim(0.55, 1.8)
     axs[1].set_title("Surrogate vs Bmad, same settings")
     axs[1].set_xlabel("TV between the two images")
@@ -273,8 +275,8 @@ def fig_bmad_check(plt):
     from matplotlib.lines import Line2D
     h = [Line2D([], [], ls="", marker="o", ms=6.5, mfc=BLUE, mec=BLUE, label="surrogate"),
          Line2D([], [], ls="", marker="o", ms=6.5, mfc=INK, mec=INK, label="Bmad (start-to-end simulation)"),
-         Line2D([], [], ls="", marker="o", ms=6.5, mfc="white", mec=MUTED, mew=1.4, label="reset state (priors)"),
-         Line2D([], [], ls="", marker="o", ms=6.5, mfc=MUTED, mec=MUTED, label="fitted state")]
+         Line2D([], [], ls="", marker="o", ms=6.5, mfc="white", mec=INK, mew=1.4, label="open: prior state"),
+         Line2D([], [], ls="", marker="o", ms=6.5, mfc=INK, mec=INK, label="filled: fitted state")]
     fig.legend(handles=h, loc="lower center", ncol=4, frameon=False, fontsize=7.8, bbox_to_anchor=(0.58, -0.02))
     fig.subplots_adjust(left=0.2, right=0.99, top=0.9, bottom=0.25)
     fig.savefig(OUT / "bmad_check.png", dpi=170)
@@ -371,10 +373,10 @@ def fig_witness(plt):
               ("From-scratch\nMFFF (G)", "cnf_g_scratch")]
     sets = [("s2e_probe_E331_fc", ("fc", "fc_reset")), ("s2e_probe_E331_frz", ("frz",)),
             ("s2e_probe_E331_gb", ("gb", "gb_reset")), ("s2e_probe_E331_gs", ("gs", "gs_reset"))]
-    fig, axs = plt.subplots(1, 2, figsize=(10.2, 3.4), sharey=True, gridspec_kw={"wspace": 0.06})
+    fig, axs = plt.subplots(1, 2, figsize=(10.2, 3.8), sharey=True, gridspec_kw={"wspace": 0.06})
     for ax, bunch, ttl in ((axs[0], "witness", "Witness bunch length"), (axs[1], "drive", "Drive bunch length")):
         for i, (lab, m) in enumerate(models):
-            vals = []
+            vals, common = [], []
             for probe, pts in sets:
                 if m == "cnf_f" and probe in ("s2e_probe_E331_gb", "s2e_probe_E331_gs"):
                     continue          # an XTCAVF model given MFFF-frame states: not meaningful
@@ -382,11 +384,15 @@ def fig_witness(plt):
                 if not f.exists():
                     continue
                 s = json.loads(f.read_text())["summary"]
-                vals += [s[p][f"{bunch}_rms_cnf_over_bmad"] for p in pts if p in s]
-            x = i + np.linspace(-0.12, 0.12, len(vals)) if len(vals) > 1 else np.array([i])
-            ax.plot(x, vals, "o", ms=5, mfc="white", mec=BLUE, mew=1.2, zorder=3)
-            if vals:
-                med = float(np.median(vals))
+                for p in pts:
+                    if p in s:
+                        vals.append((s[p][f"{bunch}_rms_cnf_over_bmad"], probe in ("s2e_probe_E331_fc", "s2e_probe_E331_frz")))
+            x = i + np.linspace(-0.14, 0.14, len(vals)) if len(vals) > 1 else np.array([i])
+            for xx, (v, c) in zip(x, vals):
+                ax.plot(xx, v, "o" if c else "s", ms=5 if c else 4.6, mfc="white", mec=BLUE if c else MUTED, mew=1.2, zorder=3)
+            common = [v for v, c in vals if c]
+            if common:
+                med = float(np.median(common))
                 ax.plot([i - 0.25, i + 0.25], [med, med], color=BLUE, lw=2.4, solid_capstyle="round", zorder=4)
                 ax.text(i + 0.3, med, f"{med:.2f}", va="center", fontsize=7.4, color=MUTED)
         ax.axhline(1.0, color=INK, lw=0.9, ls="--", zorder=1)
@@ -403,7 +409,12 @@ def fig_witness(plt):
         ax.text(1.0, 1.17, "fine-tuned from the old model", ha="center", fontsize=7.2, color=MUTED)
         ax.text(3.5, 1.17, "trained from scratch", ha="center", fontsize=7.2, color=MUTED)
     axs[0].set_ylabel("surrogate / Bmad (rms length)")
-    fig.subplots_adjust(left=0.07, right=0.99, top=0.9, bottom=0.2)
+    from matplotlib.lines import Line2D
+    h = [Line2D([], [], ls="", marker="o", ms=5, mfc="white", mec=BLUE, mew=1.2, label="old-frame probe states (all models)"),
+         Line2D([], [], ls="", marker="s", ms=4.6, mfc="white", mec=MUTED, mew=1.2, label="MFFF-frame probe states"),
+         Line2D([], [2], color=BLUE, lw=2.4, label="median over the three old-frame states")]
+    fig.legend(handles=h, loc="lower center", ncol=3, frameon=False, fontsize=7.8, bbox_to_anchor=(0.5, 0.0))
+    fig.subplots_adjust(left=0.07, right=0.99, top=0.9, bottom=0.27)
     fig.savefig(OUT / "witness_length.png", dpi=170)
     plt.close(fig)
 

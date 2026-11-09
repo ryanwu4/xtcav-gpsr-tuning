@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-08 17:05
+Last updated: 11-08 20:15
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -32,6 +32,8 @@ Times are estimates.
 | CPU (100 workers) | Bmad probe of the from-scratch MFFF model's E331 fit (fitted and reset states, 474 rows), then scored against the surrogate and the measured images (Ryan 11-08) | s2e_probe_E331_gs | Sun 13:33 | done 16:52: the fit's gain is almost all surrogate error, see below |
 
 Scripts after the crash: scripts/stageG_resume_parallel.sh (Ryan's 11-07 order: the old-frame fit alongside the training), running since 11-07 22:40 (pid 43238; a 22:39 start stopped at once because train.py refused to overwrite run.json, fixed in facet2-twobunch-cnf a24963e; the old run.json is kept as run_before_resume.json); log results/stageF/logs/stageG_resume_after_crash.log. The conformal session's scripts/stageG_resume_after_crash.sh (old-frame fit last) was killed 11-07 ~20:00 (Ryan); not used. Logs in results/stageF/logs/.
+
+Notebook write-up (draft, for Ryan to promote): lab-notebook/claude/drafts/2026-11-08_gpsr-stageEFG-e331-mfff.md (Stages E, F and G), figures lab-notebook/images/2026-11-08_stageEFG_*.png.
 
 ## Results so far
 
