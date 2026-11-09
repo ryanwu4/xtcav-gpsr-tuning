@@ -433,12 +433,37 @@ def input_pulls(m):
     return names, p
 
 
+def subspace_pulls(models):
+    """Joint input coordinates of a shared-state (variant A) fit (stageG_joint_jacobian.py): the E331 model's input
+    pulls (input_pulls; the shared inputs in E331 prior sigma), then each other day's own inputs, its session knobs
+    and FF settings, as "<session>:<name>". One E331 model alone: input_pulls."""
+    by = {m.session: m for m in models}
+    names, p = input_pulls(by["E331"])
+    names, ps = list(names), [p]
+    for s, m in by.items():
+        if s == "E331":
+            continue
+        n2, p2 = input_pulls(m)
+        mask = getattr(m, "sess_mask", None)
+        sel = [i for i, k in enumerate(n2)
+               if k.startswith("ff:") or (mask is not None and i < len(mask) and bool(mask[i]))]
+        names += [f"{s}:{n2[i]}" for i in sel]
+        ps.append(p2[sel])
+    return names, torch.cat(ps)
+
+
 def subspace_penalty(models):
     """SUBSPACE (Stage G identifiability study, Ryan 11-08): WEIGHT x |p - V V^T p|^2 for the E331 model's input
-    pulls p, V = the identified directions (orthonormal columns, pull units)."""
+    pulls p, V = the identified directions (orthonormal columns, pull units). A joint file (stageG_joint_jacobian.py,
+    names "E300:...") takes p = subspace_pulls over all the sessions' models."""
     if SUBSPACE is None:
         return 0.0
     names, V, w = SUBSPACE
+    if any(k.startswith("E300:") for k in names):
+        n, p = subspace_pulls(models)
+        assert n == names, "subspace file inputs differ from the fit's"
+        Vt = V.to(p)
+        return w * (p - Vt @ (Vt.T @ p)).pow(2).sum()
     out = 0.0
     for m in models:
         if m.session != "E331":
