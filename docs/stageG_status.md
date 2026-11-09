@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-08 22:45
+Last updated: 11-08 23:20
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -15,6 +15,20 @@ GPU rule (Ryan 11-06, made permanent 11-08): every GPU job (training, fits, prob
 | Early MFFF model | c_g_early_ema | MFFF | warm-started from the control, 40 epochs | done 11-06 01:24 |
 | BC20 fine-tuned MFFF model | c_g_bc20_ema | MFFF | early MFFF model + 20 epochs with the BC20 block | done 11-06 09:10 |
 | From-scratch MFFF model | c_g_scratch_ema | MFFF | from scratch, 200 epochs, pool + BC20 block | done Sun 11:51 (crash at epoch 92, resumed Sat 22:40 from the epoch 91 checkpoint); val paired 7.57 µm at best (epoch 191), spacing MAE 5.1 µm (BC20 model 9.96 / 7.0 on the same validation rows) |
+
+## Identifiability study (Ryan 11-08 ~22:50; overnight + next day, autonomous; GPU 0 and <= 64 CPU cores, GPU 1 reserved)
+
+Question: do the E331 images pin down fewer machine inputs than the fits vary (41), so the extra freedom is where the fits reward-hack? Ryan's choices: recovery tests first; restricted versions = identified directions (sensitivity analysis, 5 % cut), all but the injector, all but injector + sextupoles; per-run freedoms stay free; streak bounded +-10 %; known-answer states = the BC20 fit's state and a new random 1-sigma state; Bmad checks on all 237 steps; on my own I may also try other cuts / subsets, stronger priors, a joint fit of the best variant and the two-surrogate fit.
+
+| Queue | Job | Tag | State |
+|---|---|---|---|
+| GPU 0 | Known-answer targets A (Bmad images at the BC20 fit's state) | results/stageG/truth/gb | done 23:05 (237 targets; reproduce the probe's Bmad image errors to <= 0.004) |
+| GPU 0 | Sensitivity of the E331 images at the prior state | results/stageG/identifiability/E331_scratch_prior | running since 23:11 (~45 min) |
+| GPU 0 | Recovery A full fit, real-data identified-directions fit, recovery A identified-directions fit, recovery B (full, identified), real-data hand subsets (2), recovery A and B hand subsets (4) | E331_R_gb_full, E331_G_scratch_sub05, E331_R_gb_sub05, E331_R_tB_full, E331_R_tB_sub05, E331_G_scratch_noinj, E331_G_scratch_noinjsext, E331_R_gb_noinj(sext), E331_R_tB_noinj(sext) | queued, ~1.5 h each, in that order |
+| CPU (60 workers) | Known-answer state B (inputs drawn at 1 sigma, seed 20261108, pull rms 0.88): Impact-T + Bmad at 237 steps, then its targets | s2e_probe_E331_tB | running since 23:13 (~2 h); on FACET2-S2E 361671f (see below) |
+| CPU (60 workers) | Bmad checks of the three real-data restricted fits, as they finish | s2e_probe_E331_{sub05,noinj,noinjsext} | waiting |
+
+Scripts: scripts/stageG_ident_gpu_queue.sh, stageG_ident_cpu_queue.sh (logs results/stageG/logs/). FACET2-S2E's main checkout was pulled to 88841b6 on 11-08 21:57 (not by me); that version imports facet2_daq, which bmad-qpad-dev lacks, so the probes run on a detached worktree at 361671f (twobunch-s2e-rl/.worktrees/FACET2-S2E_361671f), the version every earlier probe used.
 
 ## Queue
 

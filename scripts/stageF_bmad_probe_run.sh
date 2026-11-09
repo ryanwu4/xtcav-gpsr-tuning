@@ -12,7 +12,9 @@ OUT=$XG/data/$NAME
 [ -f $OUT/l0af_reference.json ] || cp $TB/data/stageF_2026-11-04/l0af_reference.json $OUT/
 cd $WT
 echo "[$(date +%H:%M)] $NAME start ($(git rev-parse --short HEAD))"
-PYTHONPATH=$WT/src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 \
+# FACET2_S2E_SRC (optional): a FACET2-S2E checkout's src/ ahead of the installed one, with FACET2_S2E_ROOT set to the
+# checkout (11-08: the main checkout was pulled to 88841b6, which needs facet2_daq; the probes so far ran 361671f)
+PYTHONPATH=$WT/src${FACET2_S2E_SRC:+:$FACET2_S2E_SRC} OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 \
   /home/rwu4/miniconda3/envs/bmad-qpad-dev/bin/python -u -m twobunch_s2e_rl.datagen.injector_campaign \
   $OUT/config.yaml > $OUT/run.log 2>&1
 echo "[$(date +%H:%M)] $NAME exit $?"

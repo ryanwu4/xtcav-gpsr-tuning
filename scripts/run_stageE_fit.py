@@ -130,8 +130,16 @@ def e300_runs(targets_tag="_streak0.6", windows="step_selection.json"):
     return runs
 
 
+E331_TARGETS_DIR = None           # --e331-targets DIR: known-answer targets <DIR>/<run>.npz (stageG_truth_targets.py);
+                                  # runs without a file there (the TCAV-off run 16035) are left out
+SUBSPACE = None                   # --subspace FILE WEIGHT: penalty on the input pulls outside the file's directions
+LAMBDA_REACH = None               # --lambda-reach: override the config's knob-prior weight (1e-4)
+
+
 def _e331_targets(run):
     v = "matched" if run in E331_ROWREF_MATCHED else "none"
+    if E331_TARGETS_DIR:
+        return f"{E331_TARGETS_DIR}/{run}.npz", run in E331_ROWREF_MATCHED
     return f"results/stageE/{run}/targets_rowref_{v}_streak0.6.npz", run in E331_ROWREF_MATCHED
 
 
@@ -141,12 +149,14 @@ def e331_runs():
     for ds, r in sel.items():
         mc = json.loads(Path(MC.format(ds)).read_text())
         tg, rc = _e331_targets(ds[5:])
+        if E331_TARGETS_DIR and not (REPO / tg).exists():
+            continue
         runs.append({"run": ds[5:], "dataset": ds, "l2_ref": r["l2ref_real_deg"], "targets": tg, "row_center": rc,
                      "pivot_scan_deg": r["bc14_centre_scan"],
                      "window": r["kept_steps"], "heldout": r.get("heldout_steps", []),
                      "separation_ps": mc["laser_separation_ps"], "off_only": False})
     off = json.loads((OUT / "off_run_window.json").read_text()) if (OUT / "off_run_window.json").exists() else None
-    if off:
+    if off and not (E331_TARGETS_DIR and not (REPO / _e331_targets("16035")[0]).exists()):
         mc = json.loads(Path(MC.format("E331_16035")).read_text())
         tg, rc = _e331_targets("16035")
         runs.append({"run": "16035", "dataset": "E331_16035", "l2_ref": off["l2_ref"], "targets": tg, "row_center": rc,
@@ -386,8 +396,35 @@ def knob_prior(models, variant):
     return l
 
 
+def input_pulls(m):
+    """(names, pulls in prior sigma) of a model's fitted machine inputs: the surrogate inputs, then the MFFF frame's
+    FF segment settings ("ff:<name>"), the order of stageG_e331_jacobian.py's directions."""
+    names = list(m.s.fit_knobs) + ([f"ff:{k}" for k in m.ff_keys] if getattr(m, "mfff", False) else [])
+    p = m.delta_norm / m.s.sigma_norm
+    if getattr(m, "mfff", False):
+        p = torch.cat([p, m.ff_pull])
+    return names, p
+
+
+def subspace_penalty(models):
+    """SUBSPACE (Stage G identifiability study, Ryan 11-08): WEIGHT x |p - V V^T p|^2 for the E331 model's input
+    pulls p, V = the identified directions (orthonormal columns, pull units)."""
+    if SUBSPACE is None:
+        return 0.0
+    names, V, w = SUBSPACE
+    out = 0.0
+    for m in models:
+        if m.session != "E331":
+            continue
+        n, p = input_pulls(m)
+        assert n == names, "subspace file inputs differ from the fit's"
+        Vt = V.to(p)
+        out = out + w * (p - Vt @ (Vt.T @ p)).pow(2).sum()
+    return out
+
+
 def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
-    lam, lam_cal = float(cfg_d2["lambda_reach"]), float(cfg_d2["lambda_cal"])
+    lam, lam_cal = float(LAMBDA_REACH or cfg_d2["lambda_reach"]), float(cfg_d2["lambda_cal"])
     w_q, w_off = float(cfg.get("w_charge_split", 0.1)), float(cfg.get("w_off", 0.1))
     params = unique_params(models)
     opt = torch.optim.Adam(params, lr=lr)
@@ -437,7 +474,7 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         l_sess = l_sess + sum(((m.veff_fraction() / VEFF_SIGMA[m.session]) ** 2) for m in models if m.session in VEFF_SIGMA)
         l_ff = sum(m.ff_chi2() for m in models)                    # Stage G: FF segment settings (0 otherwise)
         pen = (lam * (knob_prior(models, variant) + l_nuis + l_sess + l_ff) + lam_cal * l_cal
-               + lam_cal * models[0].blur_chi2())
+               + lam_cal * models[0].blur_chi2() + subspace_penalty(models))
         pen.backward()
         tot += float(pen.detach())
         opt.step()
@@ -479,8 +516,9 @@ def init_states(paths):
 def configure_from_fit(d):
     """Set this module's settings as the fit that wrote the fit JSON `d` had them (model, frame, session priors,
     streak bound, frozen per-run L2, E300 windows), so make_models + load_state rebuild its models (diagnostics)."""
-    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP
+    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP, E331_TARGETS_DIR
     MODEL, RUN_GAIN, BEAM_FRAME = d["model"], d["run_gain"], d.get("beam_frame", False)
+    E331_TARGETS_DIR = d.get("e331_targets")
     N_PARTICLES, CHUNK, W_SEP = d["n_particles"], d["chunk"], d.get("sep_term", {}).get("w_sep", W_SEP)
     tags, win = d.get("targets_tag_e300", "_streak0.6"), d.get("e300_windows", "step_selection.json")
     SESSIONS["E300"] = lambda: e300_runs(tags, win)
@@ -560,7 +598,8 @@ def score_full(st, sessions, variant, device):
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP, E331_TARGETS_DIR, SUBSPACE
+    global LAMBDA_REACH
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -592,6 +631,11 @@ def main():
                     help="fix the session's per-run L2 shifts at 0 and scan gains at 1 (session offsets still fitted)")
     ap.add_argument("--freeze-knobs", nargs="+", default=[], metavar="KNOB",
                     help="hold these knobs at the session base row (e.g. inputs constant in a bundle's training data)")
+    ap.add_argument("--e331-targets", default=None, metavar="DIR",
+                    help="known-answer E331 targets <DIR>/<run>.npz (repo-relative; stageG_truth_targets.py)")
+    ap.add_argument("--subspace", nargs=2, default=None, metavar=("FILE", "WEIGHT"),
+                    help="penalize the E331 input pulls outside the directions in FILE (stageG_e331_jacobian.py)")
+    ap.add_argument("--lambda-reach", type=float, default=None, help="knob-prior weight (config: 1e-4)")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
@@ -608,6 +652,10 @@ def main():
         VEFF_BOUND[sn] = float(b)
     FREEZE_RUN_L2.update(args.freeze_run_l2)
     FREEZE_KNOBS.update(args.freeze_knobs)
+    E331_TARGETS_DIR, LAMBDA_REACH = args.e331_targets, args.lambda_reach
+    if args.subspace:
+        sd = json.loads((REPO / args.subspace[0]).read_text())
+        SUBSPACE = (sd["names"], torch.tensor(sd["directions"], dtype=torch.float64), float(args.subspace[1]))
     device = "cuda"
     tag = args.tag or f"{'+'.join(args.sessions)}_{args.variant}"
     path = OUT / "fits" / f"{tag}.json"
@@ -616,7 +664,9 @@ def main():
            "n_particles": N_PARTICLES,
            "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME,
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
-           "init_state": args.init_state,
+           "init_state": args.init_state, "e331_targets": E331_TARGETS_DIR,
+           "subspace": {"file": args.subspace[0], "weight": float(args.subspace[1])} if args.subspace else None,
+           "lambda_reach": LAMBDA_REACH,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "freeze_knobs": sorted(FREEZE_KNOBS),
