@@ -134,6 +134,8 @@ E331_TARGETS_DIR = None           # --e331-targets DIR: known-answer targets <DI
                                   # runs without a file there (the TCAV-off run 16035) are left out
 SUBSPACE = None                   # --subspace FILE WEIGHT: penalty on the input pulls outside the file's directions
 LAMBDA_REACH = None               # --lambda-reach: override the config's knob-prior weight (1e-4)
+MODEL2 = None                     # --model2: two-surrogate fit (Stage G, Ryan 11-08): the session also goes through a
+                                  # second surrogate that shares every fitted parameter; the image loss is the mean of both
 
 
 def _e331_targets(run):
@@ -305,43 +307,68 @@ def center_bounds(s, base):
     return s
 
 
-def make_models(sessions, variant, mode, device, seed=0):
-    cfg, setup, _ = get_setup(MODEL, device)
+def session_model(model, sname, runs, cfg_d2, mode, device, seed):
+    cfg, setup, _ = get_setup(model, device)
     cfg = {**cfg, "n_particles": N_PARTICLES}
+    names = fit_knob_names(setup.norm["knob_keys"])
+    s_setup = session_setup(setup, sname)
+    base, ridx, scan, tgt, meta, rc = build(sname, runs, s_setup, cfg, mode, device)
+    cfg_s = cfg_d2
+    if is_mfff(s_setup.norm):          # Stage G: per-session S20 prior widths
+        cfg_s = {**cfg_d2, "sigma_phys": {**cfg_d2["sigma_phys"], **{k: sg for k, (_, sg) in S20[sname]["cnf"].items()}}}
+    s = center_bounds(subset_setup(s_setup, names, cfg_s), base)
+    m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
+                     fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
+                     scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
+                     l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
+                     row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
+                     beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
+    m.session = sname
+    if m.mfff:                         # Stage G: the session's FF segment settings and prior widths
+        m.set_ff({k: v for k, (v, _) in S20[sname]["ff"].items()}, {k: sg for k, (_, sg) in S20[sname]["ff"].items()})
+    if sname in L1_SESSION_SIGMA:
+        m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
+    if sname in L2_SESSION:
+        m.attach_l2_session(*L2_SESSION[sname])
+    if sname in VEFF_BOUND:
+        m.veff_bound = VEFF_BOUND[sname]
+    if sname in FREEZE_RUN_L2:
+        m.l2_shift_deg.requires_grad_(False)
+        m.l2_gain_m1.requires_grad_(False)
+    return cfg, m, tgt, meta
+
+
+def make_models(sessions, variant, mode, device, seed=0):
     cfg_d2 = yaml.safe_load(D3.CFG_D2.read_text())
     cfg_d2["sigma_phys"] = {**cfg_d2["sigma_phys"], SIGT_W: SIGT_SIGMA_PS, SIGT_D: SIGT_SIGMA_PS}
-    names = fit_knob_names(setup.norm["knob_keys"])
     models, tgts, metas, runs_of = [], [], [], []
     for sname in sessions:
         runs = SESSIONS[sname]()
-        s_setup = session_setup(setup, sname)
-        base, ridx, scan, tgt, meta, rc = build(sname, runs, s_setup, cfg, mode, device)
-        cfg_s = cfg_d2
-        if is_mfff(s_setup.norm):          # Stage G: per-session S20 prior widths
-            cfg_s = {**cfg_d2, "sigma_phys": {**cfg_d2["sigma_phys"], **{k: sg for k, (_, sg) in S20[sname]["cnf"].items()}}}
-        s = center_bounds(subset_setup(s_setup, names, cfg_s), base)
-        m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
-                         fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
-                         scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
-                         l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
-                         row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
-                         beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
-        m.session = sname
-        if m.mfff:                         # Stage G: the session's FF segment settings and prior widths
-            m.set_ff({k: v for k, (v, _) in S20[sname]["ff"].items()}, {k: sg for k, (_, sg) in S20[sname]["ff"].items()})
-        if sname in L1_SESSION_SIGMA:
-            m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
-        if sname in L2_SESSION:
-            m.attach_l2_session(*L2_SESSION[sname])
-        if sname in VEFF_BOUND:
-            m.veff_bound = VEFF_BOUND[sname]
-        if sname in FREEZE_RUN_L2:
-            m.l2_shift_deg.requires_grad_(False)
-            m.l2_gain_m1.requires_grad_(False)
+        cfg, m, tgt, meta = session_model(MODEL, sname, runs, cfg_d2, mode, device, seed)
         models.append(m), tgts.append(tgt), metas.append(meta), runs_of.append(runs)
     weights(tgts)
     tie(models, variant)
+    if MODEL2:
+        attach_twin(models[0], sessions, runs_of[0], cfg_d2, mode, device, seed)
     return cfg, cfg_d2, models, tgts, metas, runs_of
+
+
+def attach_twin(m, sessions, runs, cfg_d2, mode, device, seed):
+    """Two-surrogate fit: m.twin = the same session through MODEL2, sharing every one of m's own parameters (machine
+    inputs, per-run settings, session offsets, streak, blur, spectrometer tweaks), so only the surrogate differs."""
+    assert len(sessions) == 1, "--model2: one session"
+    _, setup, _ = get_setup(MODEL, device)
+    _, setup2, _ = get_setup(MODEL2, device)
+    for k in ("knob_keys", "knob_low", "knob_high"):
+        assert list(setup.norm[k]) == list(setup2.norm[k]), f"--model2: {k} differs, the inputs would not be the same"
+    _, tw, _, _ = session_model(MODEL2, sessions[0], runs, cfg_d2, mode, device, seed)
+    assert tw.s.fit_knobs == m.s.fit_knobs, "--model2: fitted inputs differ"
+    assert float(tw.v_nominal) == float(m.v_nominal), "--model2: nominal TCAV voltage differs"
+    for k, p in m._parameters.items():
+        if p is not None:
+            setattr(tw, k, p)
+    assert all(tw._parameters[k] is p for k, p in m._parameters.items() if p is not None)
+    m.__dict__["twin"] = tw            # not a submodule: state_dict / parameters stay the primary's
 
 
 def tie(models, variant):
@@ -423,6 +450,27 @@ def subspace_penalty(models):
     return out
 
 
+def chunk_loss(m, t, rows, ntot, w_q, w_off):
+    r_sep = t["sep"][:, rows]
+    use_sep = W_SEP > 0 and bool(torch.isfinite(r_sep).any())
+    if use_sep:
+        imgs, splits, off, sep = m.forward_full(rows=rows, sep_cal_scaled=E331_CAL_SCALED)
+    else:
+        imgs, splits, off = m.forward_full(rows=rows)
+    per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1)) * t["weights"][:, rows]
+    l = per_img.sum() / (2 * ntot)
+    if use_sep:
+        ok = torch.isfinite(r_sep)
+        r0 = r_sep.nan_to_num(0.0)
+        l = l + W_SEP * (((sep - r0) / (SEP_REL * r0 + SEP_ABS_UM)) ** 2 * ok).sum() / ntot
+    # nan_to_num: single-sign E331 runs have NaN split targets in the empty slot (weight 0);
+    # NaN * 0 made the logged loss NaN (the gradient was already 0 there)
+    d_split = ((splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)).nan_to_num(0.0)
+    l = l + w_q * d_split.sum() / (2 * ntot)
+    d_off = (off - t["off"][rows]).abs().sum(dim=(-2, -1)) * t["off_weights"][rows]
+    return l + w_off * d_off.sum() / ntot
+
+
 def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
     lam, lam_cal = float(LAMBDA_REACH or cfg_d2["lambda_reach"]), float(cfg_d2["lambda_cal"])
     w_q, w_off = float(cfg.get("w_charge_split", 0.1)), float(cfg.get("w_off", 0.1))
@@ -441,28 +489,13 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         ntot = sum(len(s) for s in sels)
         tot = 0.0
         for m, t, sel in zip(models, tgts, sels):
+            pair = [(m, 1.0)] if getattr(m, "twin", None) is None else [(m, 0.5), (m.twin, 0.5)]
             for lo in range(0, len(sel), CHUNK):
                 rows = sel[lo:lo + CHUNK].tolist()
-                r_sep = t["sep"][:, rows]
-                use_sep = W_SEP > 0 and bool(torch.isfinite(r_sep).any())
-                if use_sep:
-                    imgs, splits, off, sep = m.forward_full(rows=rows, sep_cal_scaled=E331_CAL_SCALED)
-                else:
-                    imgs, splits, off = m.forward_full(rows=rows)
-                per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1)) * t["weights"][:, rows]
-                l = per_img.sum() / (2 * ntot)
-                if use_sep:
-                    ok = torch.isfinite(r_sep)
-                    r0 = r_sep.nan_to_num(0.0)
-                    l = l + W_SEP * (((sep - r0) / (SEP_REL * r0 + SEP_ABS_UM)) ** 2 * ok).sum() / ntot
-                # nan_to_num: single-sign E331 runs have NaN split targets in the empty slot (weight 0);
-                # NaN * 0 made the logged loss NaN (the gradient was already 0 there)
-                d_split = ((splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)).nan_to_num(0.0)
-                l = l + w_q * d_split.sum() / (2 * ntot)
-                d_off = (off - t["off"][rows]).abs().sum(dim=(-2, -1)) * t["off_weights"][rows]
-                l = l + w_off * d_off.sum() / ntot
-                l.backward()
-                tot += float(l.detach())
+                for mm, w in pair:
+                    l = w * chunk_loss(mm, t, rows, ntot, w_q, w_off)
+                    l.backward()
+                    tot += float(l.detach())
         l_nuis = sum(_nuisance_prior(m, D3.L2_SIGMA_DEG, None, None, None, None, D3.L1_SIGMA_DEG) for m in models)
         l_cal = sum(_nuisance_prior(m, 0.0, NU_Y_SIGMA.get(m.session, cfg.get("nu_y_prior_sigma")), None, None,
                                     cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
@@ -599,7 +632,7 @@ def score_full(st, sessions, variant, device):
 
 def main():
     global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP, E331_TARGETS_DIR, SUBSPACE
-    global LAMBDA_REACH
+    global LAMBDA_REACH, MODEL2
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -636,6 +669,8 @@ def main():
     ap.add_argument("--subspace", nargs=2, default=None, metavar=("FILE", "WEIGHT"),
                     help="penalize the E331 input pulls outside the directions in FILE (stageG_e331_jacobian.py)")
     ap.add_argument("--lambda-reach", type=float, default=None, help="knob-prior weight (config: 1e-4)")
+    ap.add_argument("--model2", default=None, help="two-surrogate fit: a second surrogate (same input box), all fitted "
+                                                   "parameters shared, image loss = the mean of both (one session)")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
     args = ap.parse_args()
@@ -652,7 +687,7 @@ def main():
         VEFF_BOUND[sn] = float(b)
     FREEZE_RUN_L2.update(args.freeze_run_l2)
     FREEZE_KNOBS.update(args.freeze_knobs)
-    E331_TARGETS_DIR, LAMBDA_REACH = args.e331_targets, args.lambda_reach
+    E331_TARGETS_DIR, LAMBDA_REACH, MODEL2 = args.e331_targets, args.lambda_reach, args.model2
     if args.subspace:
         sd = json.loads((REPO / args.subspace[0]).read_text())
         SUBSPACE = (sd["names"], torch.tensor(sd["directions"], dtype=torch.float64), float(args.subspace[1]))
@@ -666,7 +701,7 @@ def main():
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "init_state": args.init_state, "e331_targets": E331_TARGETS_DIR,
            "subspace": {"file": args.subspace[0], "weight": float(args.subspace[1])} if args.subspace else None,
-           "lambda_reach": LAMBDA_REACH,
+           "lambda_reach": LAMBDA_REACH, "model2": MODEL2,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "freeze_knobs": sorted(FREEZE_KNOBS),
@@ -693,6 +728,9 @@ def main():
                "per_session_img": {mt[0]["session"]: e["img"] for e, mt in zip(ev, metas)},
                "per_image_tv": [np.asarray(e["per_image_tv"]).tolist() for e in ev], "meta": metas,
                "state": state(models), **summary(models, runs_of, metas)}
+        if MODEL2:                     # the second surrogate's image loss at the same state
+            res["per_session_img_model2"] = {mt[0]["session"]: e["img"] for e, mt in
+                                             zip(evaluate([m.twin for m in models], tgts, cfg), metas)}
         out["fits"].append(res)
         print(f"{tag} restart {s}: img {img:.4f} ({', '.join(f'{k} {v:.4f}' for k, v in res['per_session_img'].items())}) "
               f"({res['fit_seconds'] / 60:.1f} min)", flush=True)
