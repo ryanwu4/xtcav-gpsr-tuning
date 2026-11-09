@@ -390,3 +390,6 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 ## 11-09 13:00 hand subsets on real data
 - Injector + sextupole strengths frozen (E331_G_scratch_noinjsext, 22 inputs free, 118 min): fit loss 0.3276 (injector frozen 0.3242, full 0.3223). Bmad check queued.
 - Injector frozen, Bmad check (median image distance to the measured images): Bmad 1.28, surrogate claims 0.81, surrogate vs Bmad 1.08. Between the full fit (1.50; surrogate vs Bmad 1.35) and the identified-directions fit (1.00; 0.59). Freezing the injector keeps Bmad's witness near the prior (45.8 um rms; prior 39.5, full fit 69.7, identified directions 107), but half the claimed gain is still surrogate error (the fit leans on L2 energy -2.4 sigma and the BC20 sextupole differences / movers).
+
+## 11-09 14:40 10 % cut on real data
+- Identified directions at the 10 % cut (E331_G_scratch_sub10, 11 directions, 111 min): fit loss 0.4445 (5 % cut, 16 directions: 0.3805; full: 0.3223), pull rms 0.15 (max 0.63; 5 % cut 0.24 / 0.75). Bmad check next on the CPU (after the injector + sextupoles frozen probe's scoring). 2 % cut (32 directions) running on GPU 0 since 14:30.
