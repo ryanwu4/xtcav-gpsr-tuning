@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 08:20
+Last updated: 11-09 09:15
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -32,7 +32,8 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | GPU 0 | Recovery B identified directions, then real-data hand subsets (2), recovery A and B hand subsets (4) | E331_R_tB_sub05, E331_G_scratch_noinj, E331_G_scratch_noinjsext, E331_R_gb_noinj(sext), E331_R_tB_noinj(sext) | recovery B identified directions running since 07:01 (~09:00); the rest ~1.8 h each, in that order (to ~20:00) |
 | CPU (60 workers) | Known-answer state B (inputs drawn at 1 sigma, seed 20261108, pull rms 0.88): Impact-T + Bmad at 237 steps, then its targets | s2e_probe_E331_tB, results/stageG/truth/tB | done 00:34: 237 ok, 0 failed; 237 targets |
 | CPU (60 workers) | Bmad checks, polled in priority order: the three real-data restricted fits, then Bmad at each recovery fit's recovered state (scored against the known-answer images) | s2e_probe_E331_{sub05,noinj,noinjsext}, s2e_probe_E331_R_* | done: recovery A full (03:34), real-data identified directions (05:21), recovery A identified directions (07:11); recovery B full running since 07:12 |
-| GPU 0, then CPU | Follow-ups (started 03:24, wait for the first queues): line evaluations beside the first queue; then two-surrogate recovery B, recovery B with prior 1e-2 and 1e-3, two-surrogate real data, two-surrogate recovery A, each Bmad-checked | stageG_ident_{gpu,cpu}_queue2.sh | GPU part starts after the first GPU queue (~20:00), ~15 h |
+| GPU 0 + CPU | New order (Ryan 11-09 ~08:40), file-driven queues since 08:48 (scripts/stageG_jobqueue_{gpu,cpu}.sh, lists in results/stageG/queue/): real-data hand subsets (2) -> identified-direction cuts 10 % / 2 % -> shared-state (variant A) joint E300 + E331 fit restricted to the directions both days' images see (sensitivity redone on both) -> retraining -> recovery hand subsets (4), knob prior 1e-2 / 1e-3 on recovery B, two-surrogate fits (3); each Bmad-checked | E331_G_scratch_noinj (running since 08:45), ... | ~1.8 h per fit |
+| GPU 0 | Retraining (Ryan 11-09): fine-tune the from-scratch MFFF model, ~30 epochs, same recipe, on the pool + BC20 block + every Bmad probe row with MFFF beams except the two known-answer states (unweighted); then the new model's error at both truths, recovery A / B full fits, real-data full and identified-directions fits, Bmad-checked | | after the joint fit (~20:00) |
 
 Scripts: scripts/stageG_ident_gpu_queue.sh, stageG_ident_cpu_queue.sh, stageG_ident_{gpu,cpu}_queue2.sh (logs results/stageG/logs/). Ryan pulled FACET2-S2E's main checkout to 88841b6 on 11-08 21:57; that version imports facet2_daq, which bmad-qpad-dev lacks, so the probes run on a detached worktree at 361671f (twobunch-s2e-rl/.worktrees/FACET2-S2E_361671f), the version every earlier probe used (Ryan 11-08: fine to stay on it for now).
 
@@ -90,7 +91,7 @@ Notebook write-up (draft, for Ryan to promote): lab-notebook/claude/drafts/2026-
 
 ## Terms
 
-- E331 fit: fit to the E331 runs only. Joint fit: one shared machine state fitted to E300 and E331 together.
+- E331 fit: fit to the E331 runs only. Joint fit (variant B, every joint fit in the Results table): E300 and E331 fitted together, but with one machine state per day; only the image blur is shared. Shared-state joint fit (variant A): one machine state for both days, except the cathode charge, laser delay and pulse lengths, and the FF settings. (Corrected 11-09: this line used to call variant B one shared state.)
 - Streak bounded: the TCAV streak calibration may move at most +-10 %. Streak free: a soft 10 % prior only (it went to -40 % before).
 - Reset state: every fitted knob back at its prior centre (for E331: the 04-15 readbacks and the 05-01 06:40 FF printout).
 - Witness / drive length ratio: surrogate bunch length divided by Bmad's at the same settings (1.00 = right).
