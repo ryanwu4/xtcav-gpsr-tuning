@@ -155,50 +155,63 @@ def _clean(ax, xgrid=True):
 
 def fig_sensitivity(plt):
     """Left: how strongly the E331 images respond to each direction in input space (relative singular values),
-    E331 alone and E300 + E331 together, with the three cuts. Right: how much of each input the 16 directions at the
-    5 % cut contain (leverage, 0 = unseen, 1 = fully seen), grouped by beamline section."""
+    E331 alone and E300 + E331 together, with the three cuts. Right: how free each input is in the restricted fit at
+    each cut, diag(V V^T) over the kept directions (pull units): 0 = frozen, 1 = can move on its own; the values sum
+    to the number of directions, so an input with 0.5 moves only together with others."""
     e = json.loads((IDENT / "E331_scratch_prior.json").read_text())
     j = json.loads((IDENT / "joint_scratch_prior.json").read_text())
     fig, axs = plt.subplots(1, 2, figsize=(10.2, 6.4), gridspec_kw={"width_ratios": [1, 1.05], "wspace": 0.55})
     ax = axs[0]
-    for rel, lab, c, mk in ((e["marginal"]["relative"], "E331 images alone", INK, "o"),
-                            (j["marginal"]["relative"], "E300 + E331 images, one shared state", BLUE, "s")):
+    ke, kj = ([d["marginal"][f"cut{c:g}"]["k"] for c in (0.1, 0.05, 0.02)] for d in (e, j))
+    for rel, lab, c, mk in ((e["marginal"]["relative"], "E331 images alone: {} / {} / {} directions".format(*ke), INK, "o"),
+                            (j["marginal"]["relative"], "E300 + E331, one shared state: {} / {} / {}".format(*kj), BLUE,
+                             "s")):
         n = np.arange(1, len(rel) + 1)
         ax.semilogy(n, rel, mk, ms=4.2, color=c, mfc=c if mk == "o" else "white", mew=1.1, label=lab, zorder=3)
     for cut in (0.1, 0.05, 0.02):
-        ke, kj = e["marginal"][f"cut{cut}"]["k"], j["marginal"][f"cut{cut}"]["k"]
         ax.axhline(cut, color=FAINT, lw=1, ls="--", zorder=1)
-        ax.text(53.5, cut, f"{cut:.0%} cut: {ke} directions (joint {kj})", va="bottom", ha="right", fontsize=7.4,
-                color=MUTED)
+        ax.text(53.5, cut, f"{cut:.0%} cut", va="bottom", ha="right", fontsize=7.4, color=MUTED)
     ax.set_xlim(0, 54)
     ax.set_ylim(3e-4, 1.6)
     ax.set_xlabel("direction in input space, strongest first")
     ax.set_ylabel("image response relative to the strongest direction")
     ax.set_title("How many directions the images see")
-    ax.legend(loc="lower left", frameon=False, fontsize=7.6)
+    ax.legend(loc="lower left", frameon=False, fontsize=7.4, title="directions kept at the 10 / 5 / 2 % cuts",
+              title_fontsize=7.4, alignment="left")
     _clean(ax, xgrid=False)
     ax.yaxis.grid(True, color=GRID, lw=0.8)
     ax = axs[1]
-    lev = e["marginal"]["cut0.05"]["leverage"]
+    free = {}
+    for cut in (0.1, 0.05, 0.02):     # freedom in the restricted fit: diag(V V^T), V = the kept directions (pull units)
+        sd = json.loads((IDENT / f"subspace_E331_scratch_prior_cut{cut:g}.json").read_text())
+        V = np.array(sd["directions"])
+        free[cut] = dict(zip(sd["names"], (V ** 2).sum(1)))
     rows = []
     for g in GROUPS:
-        ks = sorted([k for k in lev if group(k) == g], key=lambda k: -lev[k])
+        ks = sorted([k for k in free[0.05] if group(k) == g], key=lambda k: -free[0.05][k])
         rows.append((g, None))
-        rows += [(PLAIN.get(k, k), lev[k]) for k in ks]
+        rows += [(PLAIN.get(k, k), k) for k in ks]
     y = np.arange(len(rows))[::-1]
-    for (lab, v), yy in zip(rows, y):
-        if v is None:
+    sty = {0.1: ("10 % cut (10 directions)", "#A9AFB8", "v"), 0.05: ("5 % cut (16)", MUTED, "o"),
+           0.02: ("2 % cut (27)", INK, "s")}
+    for (lab, k), yy in zip(rows, y):
+        if k is None:
             ax.text(-0.02, yy, lab, ha="right", va="center", fontsize=7.8, fontweight="bold", color=INK,
                     transform=ax.get_yaxis_transform())
             continue
-        ax.barh(yy, v, height=0.62, color=INK, zorder=3)
-    ax.set_yticks([yy for (lab, v), yy in zip(rows, y) if v is not None],
-                  [lab for lab, v in rows if v is not None], fontsize=7.2)
-    ax.set_xlim(0, 1)
-    ax.set_xlabel("share of the input inside the 16 directions (5 % cut)")
-    ax.set_title("Which inputs the E331 images see")
+        v = [free[c][k] for c in (0.1, 0.05, 0.02)]
+        ax.plot([min(v), max(v)], [yy, yy], color=GRID, lw=2.0, zorder=2)
+    for c, (lab, col, mk) in sty.items():
+        yy = [y0 for (l, k), y0 in zip(rows, y) if k is not None]
+        ax.plot([free[c][k] for l, k in rows if k is not None], yy, mk, ms=4.6, color=col, label=lab, zorder=3, ls="")
+    ax.set_yticks([yy for (lab, k), yy in zip(rows, y) if k is not None],
+                  [lab for lab, k in rows if k is not None], fontsize=7.2)
+    ax.set_xlim(-0.02, 1.02)
+    ax.set_xlabel("freedom in the restricted fit (0 = frozen, 1 = free on its own)")
+    ax.set_title("How free each input is at each cut")
+    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.075), ncol=3, frameon=False, fontsize=7.2)
     _clean(ax)
-    fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.08)
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.94, bottom=0.12)
     fig.savefig(OUT / "ident_sensitivity.png", dpi=170)
     plt.close(fig)
 
