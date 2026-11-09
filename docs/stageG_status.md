@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-08 20:15
+Last updated: 11-08 21:00
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -56,6 +56,7 @@ Notebook write-up (draft, for Ryan to promote): lab-notebook/claude/drafts/2026-
 
 - Bmad probes, surrogate / Bmad bunch length (1.00 = right), 11-08: the from-scratch MFFF model gets the witness right where every earlier MFFF model ran short. Witness rms 0.96 / 0.99 / 1.00 on the three probe sets (fitted states of the warm-started control's E331 fit, of the same frozen, and of the BC20 model's E331 fit), core 90 % 1.02-1.05; the BC20 model scores 0.81 / 0.93 / 0.61 there, the old-frame from-scratch model 0.91 / 0.95 (it cannot score the MFFF set). Drive within 3 %, except +13 % at the BC20 fit's sextupole-pulled state (1.01 at its reset). Spacing 1.00-1.01.
 - Bmad check of the from-scratch MFFF model's E331 fit (11-08 16:52, data/s2e_probe_E331_gs): the surrogate says its fit cuts the image distance by 48 % (1.55 -> 0.80), Bmad says 4 % (1.56 -> 1.50; 9 of 12 runs a little better, 3 worse). At the reset state this model and Bmad agree closely (image distance between them 0.64, separation ratio 0.99, spacing 1.00), and both sit ~1.55 from the measured images. The fit's injector pulls make Bmad's witness much longer (69.7 vs 39.5 µm rms; witness band 3.2x measured in Bmad, 1.8x in the surrogate), which the surrogate underestimates (0.87x), so the fit gains where the model is wrong again. In Bmad, the BC20 fit's state (1.27) is still better than this one (1.50).
+- More training? (11-08 ~21:00, analysis only): the from-scratch MFFF model is not overfitting and its curves flatten because the cosine learning rate anneals out, so a longer schedule would likely help the validation numbers a little. But both MFFF fits go about twice as far from the training rows as their reset states (beyond 90 % of validation rows), and the model's bunch-length error vs Bmad grows there (witness 4.7 % -> 13.9 % at its own fit). More data where the fits go, or a fit penalty for leaving the data, would help more. Details in stageG_log.md.
 - Bmad check of the BC20 model's E331 fit (done 14:20): the sextupole pull is mostly not real. Image distance to the measured images, lower is better:
 
 | Machine state | Bmad, fit's streak | Bmad, nominal streak | Surrogate |
