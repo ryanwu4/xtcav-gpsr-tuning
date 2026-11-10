@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 19:10
+Last updated: 11-09 23:30
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -34,7 +34,7 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | GPU 0 | Real data, injector + sextupole strengths frozen | E331_G_scratch_noinjsext | done 12:38: fit loss 0.3276; Bmad vs measured 1.30 (surrogate claims 0.82), no better than the injector alone frozen |
 | GPU 0 | Real data, identified directions, 10 % cut (10 directions) | E331_G_scratch_sub10 | done 14:30 (111 min): fit loss 0.4445 (5 % cut 0.3805, full 0.3223), pull rms 0.17; **Bmad vs measured 1.14** (surrogate claims 1.11, surrogate vs Bmad 0.58: honest); witness 111 um rms in Bmad |
 | GPU 0 | Real data, identified directions, 2 % cut (27 directions) | E331_G_scratch_sub02 | done 16:20 (108 min): fit loss 0.4156, **worse than the 5 % cut (0.3805) whose state lies inside the 2 % space**: the optimizer ended in a worse basin (pulls \|p\| 4.7 vs 2.0); **Bmad vs measured 1.36**, surrogate claims 1.01, surrogate vs Bmad 1.01 (dishonest again; the 5 % / 10 % cuts were 0.59 / 0.58) |
-| GPU 0 | Same 2 % cut, started at the 5 % fit's state | E331_G_scratch_sub02_from05 | queued after retraining (Ryan: earlier?) |
+| GPU 0 | Same 2 % cut, started at the 5 % fit's state | E331_G_scratch_sub02_from05 | running since 22:04 (~00:00) |
 | GPU 0 | Shared-state joint E300 + E331 fit, 20 joint directions | E300+E331_A_G_scratch_subJ05 | done 18:36 (135 min): loss 0.4627, **E300 0.8414** (earlier joint fits 0.58-0.65), E331 0.3909 (E331 alone at 5 %: 0.3805); the shared sextupole / launch-quad moves are 0.1-0.5 sigma in E331's wide priors but 1.4-5 sigma in E300's 1 % readback priors; its E331 half's Bmad check is paused behind the energy-reference test |
 | GPU 0 | Joint E300 + E331 sensitivity (shared-state coordinates) | results/stageG/identifiability/joint_scratch_prior | done 12:10: 20 directions at 5 % (E331 alone 16); E300 adds little |
 | CPU (60 workers) | Known-answer state B (inputs drawn at 1 sigma, seed 20261108, pull rms 0.88): Impact-T + Bmad at 237 steps, then its targets | s2e_probe_E331_tB, results/stageG/truth/tB | done 00:34: 237 ok, 0 failed; 237 targets |
@@ -53,8 +53,10 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 | CPU (4 cores) | Validation: 2 prior-state rows (16022 step 15, 16029 step 14), with and without the feedback | s2e_efbval_cavity / s2e_efbval_none | done 19:05: feedback exact (energies within 0.02 %, fields held, twin bit-identical); with CSR the beam-held frame over-compresses this state and BC20 loses 70-80 % (CSR off: centroids collapse from +5 mm to 0, no loss) |
 | CPU (3 cores) | Validation of the GRADIENT_ERR fix: rows 249, 296 (failed before), 265 (ok before) | s2e_efbval2_cavity | done 20:50: 265 matches the field-held row within ~1 %, P0C at design; 249 and 296 still lose the reference particle at Q1EL (the wakeless single-particle orbit, needed for the ISR maps, ends 1.4 % high) |
 | CPU (3 + 3 cores) | Validation with ISR fluctuations off (rows 249, 265, 296), and the same rows without the feedback with ISR off vs the existing probe (ISR's effect) | s2e_efbval3_cavity, s2e_isrcheck_none | done 21:25: 249 and 265 track (energies within 0.02 %), 296 loses the whole beam (now recorded as transmission 0); ISR off leaves sigma_z and transmission at MFFF / XTCAVF unchanged, witness emittance 1-2 %. At fixed knobs BC20 transmits 30-36 % (CSR blow-up in BC20's first bends; the BC20 knobs were set for the beam 1.5 % low) |
-| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | restarted 21:28 (first attempt stopped 20:13, 13 ok rows in s2e_efb_E331_prior_fieldheld); ~23:30, scored ~00:05 |
-| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 (~00:05-02:05, scored ~02:40) |
+| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | done 23:16 (237 ok; energies within 0.03 %): **XTCAVF transmission 21 %** (twin 100 %), loss in BC20's first bends, 20 rows lose everything; at equal BC14 bunch length the twin keeps 100 %, so it is a BC20 effect; image distance 1.82 (twin 1.56); BC11 6 % and BC14 more compressed: L2 re-anchor ~-0.95 deg (0.71-1.27 by run); log 23:16, results/stageG/identifiability/energyfb_analysis_s2e_efb_E331_prior.txt |
+| CPU (4 cores) | BC20 diagnostic: rows 249 / 265 with and without the feedback, beam profile at each saved location BEGBC20 -> S2EL | data/efbdbg_bc20_* | running since 23:22 (~23:45) |
+| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | running since 23:16 (~00:45, scored ~01:05) |
+| | P1b: prior state in the new frame with L1 / L2 re-anchored and BC20 re-tuned | | waits for Ryan (BC20 criterion; before or after P2) |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | paused for the jump (#EFB), restored automatically after P2 |
 
 **L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (+0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) on GPU 0 after the warm 2 % rerun, then its Bmad check.

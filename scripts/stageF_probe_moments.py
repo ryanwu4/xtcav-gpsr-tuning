@@ -65,7 +65,7 @@ def main():
     lo, hi = np.asarray(norm["knob_low"], float), np.asarray(norm["knob_high"], float)
     g = torch.Generator().manual_seed(0)                  # as ForwardModel's zd / zw at seed 0
     zb = [torch.randn(a.n, fl.latent_dim, generator=g).to(a.device) for _ in (0, 1)]
-    rows = []
+    rows, lost = [], []
     for q in probe["rows"]:
         r = manifest[q["idx"]]
         phys = {**r["injector"], **r["knobs"]}
@@ -88,7 +88,11 @@ def main():
                                                                                             device=a.device),
                                                         device=a.device)))[0] for c in cn]
         cn = [c.cpu().numpy() for c in cn]
-        cl, w, nd = load_s2e_cloud(pdir / f"sample_{q['idx']:05d}_XTCAVF.h5")
+        h5 = pdir / f"sample_{q['idx']:05d}_XTCAVF.h5"
+        if not h5.exists():            # beam fully lost before XTCAVF (counted per point as "missing")
+            lost.append(q)
+            continue
+        cl, w, nd = load_s2e_cloud(h5)
         one = np.ones(a.n)
         rows.append({**q, "u_min": float(u.min()), "u_max": float(u.max()),
                      "bmad": {"drive": widths(cl[:nd, 2], w[:nd]), "witness": widths(cl[nd:, 2], w[nd:]),
@@ -104,6 +108,7 @@ def main():
         s["spacing_cnf_over_bmad"] = float(np.median([r["cnf"]["spacing_um"] / r["bmad"]["spacing_um"] for r in rr]))
         s["u_outside_0_1"] = int(sum(r["u_min"] < 0 or r["u_max"] > 1 for r in rr))
         s["n"] = len(rr)
+        s["missing"] = sum(q["point"] == tag for q in lost)
         out["summary"][tag] = s
         print(f"{a.model} {tag}:", json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in s.items()}))
     (pdir / f"moments_{a.model}.json").write_text(json.dumps(out, indent=1))
