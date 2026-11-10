@@ -534,10 +534,11 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         pen = (lam * (knob_prior(models, variant) + l_nuis + l_sess + l_ff) + lam_cal * l_cal
                + lam_cal * models[0].blur_chi2() + subspace_penalty(models))
         pen.backward()
+        img_part = tot
         tot += float(pen.detach())
         opt.step()
         sched.step()
-        hist.append(tot)
+        hist.append((tot, img_part))
     return hist
 
 
@@ -749,7 +750,8 @@ def main():
         ev = evaluate(models, tgts, cfg)
         n_img = [2 * m.base.shape[0] for m in models]
         img = sum(e["img"] * n for e, n in zip(ev, n_img)) / sum(n_img)
-        res = {"seed": s, "final_img_loss": img, "loss_last": hist[-1], "fit_seconds": time.time() - t0,
+        res = {"seed": s, "final_img_loss": img, "loss_last": hist[-1][0], "fit_seconds": time.time() - t0,
+               "loss_hist": [h[0] for h in hist], "img_hist": [h[1] for h in hist],
                "per_session_img": {mt[0]["session"]: e["img"] for e, mt in zip(ev, metas)},
                "per_image_tv": [np.asarray(e["per_image_tv"]).tolist() for e in ev], "meta": metas,
                "state": state(models), **summary(models, runs_of, metas)}
