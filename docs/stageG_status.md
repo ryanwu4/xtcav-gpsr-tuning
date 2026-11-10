@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-10 00:55
+Last updated: 11-10 01:30
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -55,9 +55,11 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 | CPU (3 + 3 cores) | Validation with ISR fluctuations off (rows 249, 265, 296), and the same rows without the feedback with ISR off vs the existing probe (ISR's effect) | s2e_efbval3_cavity, s2e_isrcheck_none | done 21:25: 249 and 265 track (energies within 0.02 %), 296 loses the whole beam (now recorded as transmission 0); ISR off leaves sigma_z and transmission at MFFF / XTCAVF unchanged, witness emittance 1-2 %. At fixed knobs BC20 transmits 30-36 % (CSR blow-up in BC20's first bends; the BC20 knobs were set for the beam 1.5 % low) |
 | CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | done 23:16 (237 ok; energies within 0.03 %): **XTCAVF transmission 21 %, a Bmad CSR artefact (see the BC20 diagnostics row)** (twin 100 %), loss in BC20's first bends, 20 rows lose everything; at equal BC14 bunch length the twin keeps 100 %, so it is a BC20 effect; image distance 1.82 (twin 1.56); BC11 6 % and BC14 more compressed: L2 re-anchor ~-0.95 deg (0.71-1.27 by run); log 23:16, results/stageG/identifiability/energyfb_analysis_s2e_efb_E331_prior.txt |
 | CPU (1-4 cores) | BC20 diagnostics: profile through BC20, re-tracks from BEGBC20, cross-tracks, fresh-Tao lattice steps, orbit scan | data/efbdbg_bc20* | **the BC20 loss is a Bmad artefact** (00:50): the GRADIENT_ERR settings alone make Bmad's CSR blow any beam up in B1LE (even a lone witness, 57 -> 1016 MeV), removing them restores it; the only BC20 difference is Tao's wakeless single-particle orbit (+1.85 % at BEGBC20), which Bmad uses to build the 1-D CSR reference trajectory; orbit scan running (~01:15) |
-| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | done 00:47 (237 ok), scoring; same artefact as P1 |
+| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | done 00:47 (237 ok), scored 01:11; same artefact as P1 (invalid from BC20 on) |
+| CPU (3 cores) | Fix validation: split final pass at BEGBC20 with GRADIENT_ERR restored (stageG-energyfb cbcf8ab), P1 rows 249 / 265 / 296 | s2e_efbval4_cavity | done 01:24: upstream identical to P1, BC20 onward 99.97-99.99 % to XTCAVF; XTCAVF sigma_z 43 / 29 / 82 um vs 156 / 109 / 47 um in the old frame (stronger BC11 / BC14 compression carries through) |
+| CPU (60 workers) | P1 and P2 again with the fix (prior state; 5 % cut state), paired with the old probes | s2e_efb2_E331_prior, s2e_efb2_E331_sub05 | queued (scripts/stageG_energyfb_chain2.sh): after the running jointA check (~02:50), P1 ~04:20 scored ~04:40, P2 ~06:10 scored ~06:30; the CPU queue's list is restored after |
 | | Fix of the feedback's tracking (its CSR reference orbit), then P1 / P2 again | | waits for Ryan (options in the 11-10 log); the BC20 re-tune question is moot until then |
-| CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | paused for the jump (#EFB), restored automatically after P2 |
+| CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | resumed 01:11 (jointA running since 01:12); paused again for the second pass (#EFB2) after jointA, restored automatically after P2 |
 
 **L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (+0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) running on GPU 0 since 00:02 (~02:00), then its Bmad check.
 
