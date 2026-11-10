@@ -7,6 +7,9 @@ stageG-energyfb's energy_feedback option.
 -> data/<name>/{config.yaml, manifest.json, probe.json, l0af_reference.json, beams/}; run with
    scripts/stageG_energyfb_probe_run.sh <name>
 --mode none: the same rows without the feedback but with the extra treaty points (the validation's baseline).
+ISR fluctuations are off in cavity mode (track's radiation_fluctuations: the wakeless single-particle orbit Bmad
+sets the ISR maps up on ends 1.4 % high at BC20 and is lost at Q1EL); --isr-off does the same for the other modes
+(the check that ISR does not matter).
 """
 import argparse
 import json
@@ -30,6 +33,7 @@ def main():
     ap.add_argument("--mode", choices=["cavity", "assert", "none"], required=True)
     ap.add_argument("--workers", type=int, default=60)
     ap.add_argument("--idx", type=int, nargs="*", default=None, help="only these rows (validation)")
+    ap.add_argument("--isr-off", action="store_true", help="ISR fluctuations off (always on in cavity mode)")
     a = ap.parse_args()
     src, dst = DATA / a.src, DATA / a.name
     if dst.exists():
@@ -44,9 +48,11 @@ def main():
                 "treaty_points": list(cfg["treaty_points"]) + [p for p in EXTRA_POINTS if p not in cfg["treaty_points"]]})
     if a.mode != "none":
         cfg["energy_feedback"] = a.mode
+    if a.mode == "cavity" or a.isr_off:
+        cfg["radiation_fluctuations"] = False
     dst.mkdir(parents=True)
     (dst / "config.yaml").write_text(f"# stageG_energyfb_make_probe.py: {a.src} rows of point {a.point}, "
-                                     f"energy_feedback {a.mode}\n" + yaml.safe_dump(cfg, sort_keys=False))
+                                     f"energy_feedback {a.mode}, ISR fluctuations {'off' if cfg.get('radiation_fluctuations') is False else 'on'}\n" + yaml.safe_dump(cfg, sort_keys=False))
     (dst / "manifest.json").write_text(json.dumps(manifest, indent=1))
     (dst / "probe.json").write_text(json.dumps({"points": {a.point: probe["points"][a.point]},
                                                 "rows": [r for r in probe["rows"] if r["idx"] in keep],
