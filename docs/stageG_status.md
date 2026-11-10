@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 14:55
+Last updated: 11-09 16:35
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -32,8 +32,10 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | GPU 0 | Recovery B, identified directions | E331_R_tB_sub05 | done 08:45: pull error 0.88 (= truth); Bmad 0.80, surrogate 0.685 (honest) |
 | GPU 0 | Real data, injector frozen | E331_G_scratch_noinj | done 10:39: fit loss 0.3242 (full 0.3223); Bmad vs measured 1.28 (surrogate claims 0.81; full fit 1.50, identified directions 1.00) |
 | GPU 0 | Real data, injector + sextupole strengths frozen | E331_G_scratch_noinjsext | done 12:38: fit loss 0.3276; Bmad vs measured 1.30 (surrogate claims 0.82), no better than the injector alone frozen |
-| GPU 0 | Real data, identified directions, 10 % cut (10 directions) | E331_G_scratch_sub10 | done 14:30 (111 min): fit loss 0.4445 (5 % cut 0.3805, full 0.3223), pull rms 0.17; Bmad probe running since 14:50 (~16:45 scored) |
-| GPU 0 | Real data, identified directions, 2 % cut (27 directions) | E331_G_scratch_sub02 | running since 14:30 (~16:25) |
+| GPU 0 | Real data, identified directions, 10 % cut (10 directions) | E331_G_scratch_sub10 | done 14:30 (111 min): fit loss 0.4445 (5 % cut 0.3805, full 0.3223), pull rms 0.17; Bmad probe done 16:06, scoring |
+| GPU 0 | Real data, identified directions, 2 % cut (27 directions) | E331_G_scratch_sub02 | done 16:20 (108 min): fit loss 0.4156, **worse than the 5 % cut (0.3805) whose state lies inside the 2 % space**: the optimizer ended in a worse basin (pulls \|p\| 4.7 vs 2.0); Bmad check next on CPU |
+| GPU 0 | Same 2 % cut, started at the 5 % fit's state | E331_G_scratch_sub02_from05 | queued after retraining (Ryan: earlier?) |
+| GPU 0 | Shared-state joint E300 + E331 fit, 20 joint directions | E300+E331_A_G_scratch_subJ05 | running since 16:20 (~18:50) |
 | GPU 0 | Joint E300 + E331 sensitivity (shared-state coordinates) | results/stageG/identifiability/joint_scratch_prior | done 12:10: 20 directions at 5 % (E331 alone 16); E300 adds little |
 | CPU (60 workers) | Known-answer state B (inputs drawn at 1 sigma, seed 20261108, pull rms 0.88): Impact-T + Bmad at 237 steps, then its targets | s2e_probe_E331_tB, results/stageG/truth/tB | done 00:34: 237 ok, 0 failed; 237 targets |
 | CPU (60 workers) | Bmad checks, polled in priority order: the three real-data restricted fits, then Bmad at each recovery fit's recovered state (scored against the known-answer images) | s2e_probe_E331_{sub05,noinj,noinjsext}, s2e_probe_E331_R_* | done: recovery A full (03:34), real-data identified directions (05:21), recovery A identified directions (07:11); recovery B full running since 07:12 |
