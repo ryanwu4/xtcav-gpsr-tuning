@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-10 11:05
+Last updated: 11-10 11:25
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -63,7 +63,7 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 | | Ryan's calls: keep the split-pass fix or switch to assert mode (FACET2-S2E's instant energy reset at BC14 / BC20); P1b (prior state with L1 +1.2 deg, L2 re-measured): re-anchor only, or also re-tune BC20 | | waits for Ryan |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | jointA done 03:08; paused for the second pass (#EFB2), restored automatically after P2 |
 
-**L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (free since 11-10, Ryan; was +0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) done 01:51: fit loss 0.3827 (free per-run L1: 0.3805), but the fitted drift is -0.58 deg/h, against the +0.2 +- 0.15 prior (the lambda-scaled priors are weak next to the images); Bmad check after the P1 / P2 second pass.
+**L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (free since 11-10, Ryan; was +0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) done 01:51: fit loss 0.3827 (free per-run L1: 0.3805), but the fitted drift is -0.58 deg/h, against the +0.2 +- 0.15 prior (the lambda-scaled priors are weak next to the images); Bmad check done 11:21 (old frame): **Bmad vs measured 1.03** (free per-run L1 1.00), surrogate claims 0.95, surrogate vs Bmad 0.60 (0.59), so tying L1 per episode costs ~0.03 in Bmad and the surrogate stays honest.
 
 ## Queue
 
