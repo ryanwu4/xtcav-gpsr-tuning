@@ -15,7 +15,7 @@ import numpy as np
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 POINTS = ["BX0FBEG", "BC11CBEG", "ENDL2F", "BEGBC14_1", "ENDL3F_2", "BEGBC20"]
-SEXT = ["S1EL", "S2EL", "S2ER", "S1ER"]
+SEXT = ["S1EL#1", "S2EL#1", "S2ER#1", "S1ER#1"]
 
 
 def rows(probe):
