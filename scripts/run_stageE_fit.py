@@ -139,10 +139,11 @@ MODEL2 = None                     # --model2: two-surrogate fit (Stage G, Ryan 1
 # --l1-episodes SESSION (Stage G, Ryan 11-09): one L1 per BC11-BLEN episode = logbook setting + residual + drift since
 # the session start, evaluated at the episode's lock (ForwardModel.attach_l1_episodes), instead of per-run shifts.
 # Episode table from scripts/stageG_e331_l1_episodes.py. Priors (--l1-episode-priors): residual 0.3 deg (setting
-# error), drift +0.2 +- 0.15 deg/h (E1 and E5 share -19: E5's BLEN says +0.28, its BC11 charge +0.14 deg/h).
+# error), drift free (Ryan 11-10; DRIFT_SIGMA 0 = no prior; the 11-09 default was +0.2 +- 0.15 deg/h from E5's BLEN
+# +0.28 and its BC11 charge +0.14 deg/h, and the first fit found -0.58).
 L1_EPISODES = {}                  # session -> {"file", "resid_sigma_deg", "drift_mu_deg_h", "drift_sigma_deg_h"}
 L1_EPISODE_FILE = {"E331": "results/stageG/identifiability/e331_l1_episodes.json"}
-L1_EPISODE_PRIORS = (0.3, 0.2, 0.15)
+L1_EPISODE_PRIORS = (0.3, 0.0, 0.0)
 
 
 def l1_episode_arrays(spec, runs):
@@ -725,7 +726,7 @@ def main():
     ap.add_argument("--l1-episodes", action="append", default=[], metavar="SESSION",
                     help="one L1 per BC11-BLEN episode (logbook setting + residual + drift) instead of per-run shifts")
     ap.add_argument("--l1-episode-priors", nargs=3, type=float, default=list(L1_EPISODE_PRIORS),
-                    metavar=("RESID_SIGMA", "DRIFT_MU", "DRIFT_SIGMA"), help="[deg], [deg/h], [deg/h] (0.3 0.2 0.15)")
+                    metavar=("RESID_SIGMA", "DRIFT_MU", "DRIFT_SIGMA"), help="[deg], [deg/h], [deg/h] (0.3 0 0; DRIFT_SIGMA 0 = drift free, started at DRIFT_MU)")
     ap.add_argument("--veff-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
                     help="fit the session's TCAV voltage (streak calibration) with a fractional prior SIGMA")
     ap.add_argument("--veff-bound", nargs=2, action="append", default=[], metavar=("SESSION", "BOUND"),

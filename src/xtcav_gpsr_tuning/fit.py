@@ -643,7 +643,8 @@ class ForwardModel(torch.nn.Module):
         compression from the lock on, so every run of an episode has the same beam-relative L1:
             L1(run) = anchor(run) + [nominal(ep) - anchor(run)] + resid(ep) + drift * t_lock(ep)  (+ session offset)
         i.e. the episode's logbook setting, a small per-episode residual (prior N(0, resid_sigma)) and a slow drift
-        of the setting-to-beam offset since the session start (prior N(drift_mu, drift_sigma) [deg/h]). Per-run
+        of the setting-to-beam offset since the session start (prior N(drift_mu, drift_sigma) [deg/h]; drift_sigma 0 =
+        free, started at drift_mu). Per-run
         arrays (episode index, nominal - anchor [deg], lock time [h]) in the run order of run_idx; replaces the
         per-run shifts (l1_shift_deg is frozen and unused)."""
         dev = self.delta_raw.device
@@ -669,8 +670,10 @@ class ForwardModel(torch.nn.Module):
         """Prior of the episode model (0 without it), in the knob-ridge units (the caller multiplies by lambda)."""
         if getattr(self, "l1_ep_idx", None) is None:
             return torch.zeros((), dtype=torch.float64, device=self.delta_raw.device)
-        return (((self.l1_ep_resid_deg / self.l1_ep_resid_sigma) ** 2).sum()
-                + ((self.l1_drift_deg_h - self.l1_drift_mu) / self.l1_drift_sigma) ** 2)
+        chi2 = ((self.l1_ep_resid_deg / self.l1_ep_resid_sigma) ** 2).sum()
+        if self.l1_drift_sigma > 0:
+            chi2 = chi2 + ((self.l1_drift_deg_h - self.l1_drift_mu) / self.l1_drift_sigma) ** 2
+        return chi2
 
     def attach_l2_session(self, mu_deg: float, sigma_deg: float) -> None:
         """Stage F 3(b): one fitted L2 offset [deg] common to all rows of a session, on top of the per-run
