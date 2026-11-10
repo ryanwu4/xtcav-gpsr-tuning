@@ -136,6 +136,29 @@ SUBSPACE = None                   # --subspace FILE WEIGHT: penalty on the input
 LAMBDA_REACH = None               # --lambda-reach: override the config's knob-prior weight (1e-4)
 MODEL2 = None                     # --model2: two-surrogate fit (Stage G, Ryan 11-08): the session also goes through a
                                   # second surrogate that shares every fitted parameter; the image loss is the mean of both
+# --l1-episodes SESSION (Stage G, Ryan 11-09): one L1 per BC11-BLEN episode = logbook setting + residual + drift since
+# the session start, evaluated at the episode's lock (ForwardModel.attach_l1_episodes), instead of per-run shifts.
+# Episode table from scripts/stageG_e331_l1_episodes.py. Priors (--l1-episode-priors): residual 0.3 deg (setting
+# error), drift +0.2 +- 0.15 deg/h (E1 and E5 share -19: E5's BLEN says +0.28, its BC11 charge +0.14 deg/h).
+L1_EPISODES = {}                  # session -> {"file", "resid_sigma_deg", "drift_mu_deg_h", "drift_sigma_deg_h"}
+L1_EPISODE_FILE = {"E331": "results/stageG/identifiability/e331_l1_episodes.json"}
+L1_EPISODE_PRIORS = (0.3, 0.2, 0.15)
+
+
+def l1_episode_arrays(spec, runs):
+    """Per-run (episode index, nominal - anchor [deg], lock time [h since the session's first run]) for the runs."""
+    table = {r["run"]: r for r in json.loads((REPO / spec["file"]).read_text())}
+    t0 = min(r["clock_h"] for r in table.values())
+    lock = {}
+    for r in table.values():
+        lock[r["episode"]] = min(lock.get(r["episode"], 1e9), r["clock_h"] - t0)
+    eps = sorted({table[r["run"]]["episode"] for r in runs})
+    ep, base, t = [], [], []
+    for r in runs:
+        e = table[r["run"]]
+        anchor = float(json.loads(Path(MC.format(r["dataset"])).read_text())["L1_anchor_deg"])
+        ep.append(eps.index(e["episode"])), base.append(float(e["nominal"]) - anchor), t.append(lock[e["episode"]])
+    return ep, base, t, [f"E{e}" for e in eps]
 
 
 def _e331_targets(run):
@@ -328,6 +351,11 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
         m.set_ff({k: v for k, (v, _) in S20[sname]["ff"].items()}, {k: sg for k, (_, sg) in S20[sname]["ff"].items()})
     if sname in L1_SESSION_SIGMA:
         m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
+    if sname in L1_EPISODES:
+        sp = L1_EPISODES[sname]
+        ep, base_deg, t_h, m.l1_episode_names = l1_episode_arrays(sp, runs)
+        assert len(ep) == m.l1_shift_deg.numel(), "one episode entry per run"
+        m.attach_l1_episodes(ep, base_deg, t_h, sp["resid_sigma_deg"], sp["drift_mu_deg_h"], sp["drift_sigma_deg_h"])
     if sname in L2_SESSION:
         m.attach_l2_session(*L2_SESSION[sname])
     if sname in VEFF_BOUND:
@@ -404,7 +432,10 @@ def jitter(models, rng, variant):
             if k and variant == "B":
                 m.delta_raw.copy_(torch.tensor(rng.normal(0.0, 0.3, size=m.delta_raw.shape)))
                 m.dtr.copy_(torch.tensor(rng.normal(0.0, 0.005, size=(3,))))
-            m.l1_shift_deg.copy_(torch.tensor(rng.normal(0.0, 0.5, size=m.l1_shift_deg.shape)))
+            if getattr(m, "l1_ep_idx", None) is not None:      # episode L1: jitter the residuals instead
+                m.l1_ep_resid_deg.copy_(torch.tensor(rng.normal(0.0, 0.1, size=m.l1_ep_resid_deg.shape)))
+            else:
+                m.l1_shift_deg.copy_(torch.tensor(rng.normal(0.0, 0.5, size=m.l1_shift_deg.shape)))
             if getattr(m, "sess_mask", None) is not None:
                 m.delta_sess_raw.copy_(torch.where(m.sess_mask, m0.delta_raw, torch.zeros_like(m0.delta_raw)))
 
@@ -552,7 +583,7 @@ def evaluate(models, tgts, cfg):
 
 
 STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1",
-              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac", "ff_pull")
+              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac", "ff_pull", "l1_ep_resid_deg", "l1_drift_deg_h")
 
 
 def state(models):
@@ -583,6 +614,7 @@ def configure_from_fit(d):
     SESSIONS["E300"] = lambda: e300_runs(tags, win)
     sp = d.get("session_priors", {})
     L2_SESSION.clear(), L1_SESSION_MU.clear(), VEFF_SIGMA.clear(), VEFF_BOUND.clear(), FREEZE_RUN_L2.clear()
+    L1_EPISODES.clear(), L1_EPISODES.update(sp.get("l1_episodes", {}))
     L2_SESSION.update({k: tuple(v) for k, v in sp.get("l2", {}).items()})
     if "l1" in sp:
         L1_SESSION_SIGMA.clear()
@@ -598,6 +630,9 @@ def load_state(models, st):
     for m, s in zip(models, st):
         bad = m.load_state_dict({k: torch.tensor(v, dtype=torch.float64) for k, v in s.items()}, strict=False)
         assert not bad.unexpected_keys, bad.unexpected_keys
+        if getattr(m, "l1_ep_idx", None) is not None:    # a per-run state warm-starting an episode fit: shifts unused
+            with torch.no_grad():
+                m.l1_shift_deg.zero_()
 
 
 def summary(models, runs_of, metas):
@@ -607,10 +642,15 @@ def summary(models, runs_of, metas):
         g = g * len(runs) if len(g) == 1 else g
         l1s = float(m.l1_session_deg) if getattr(m, "l1_session_deg", None) is not None else 0.0
         l2s = float(m.l2_session_deg) if getattr(m, "l2_session_deg", None) is not None else 0.0
+        l1r = m.l1_run_shift_deg().detach().cpu()
+        epi = getattr(m, "l1_ep_idx", None)
         for j, r in enumerate(runs):
             mc = json.loads(Path(MC.format(r["dataset"])).read_text())
             out[f"{meta[0]['session']}/{r['run']}"] = {
-                "l1_deg": float(mc["L1_anchor_deg"]) + float(m.l1_shift_deg[j]) + l1s, "l1_session_deg": l1s,
+                "l1_deg": float(mc["L1_anchor_deg"]) + float(l1r[j]) + l1s, "l1_session_deg": l1s,
+                **({"l1_episode": m.l1_episode_names[int(epi[j])], "l1_episode_resid_deg":
+                    float(m.l1_ep_resid_deg[int(epi[j])]), "l1_drift_deg_h": float(m.l1_drift_deg_h)}
+                   if epi is not None else {}),
                 "l2_ref_deg": r["l2_ref"] + float(m.l2_shift_deg[j]) + l2s, "l2_session_deg": l2s, "l2_gain": g[j],
                 "pivot_scan_deg": r.get("pivot_scan_deg", 0.0),
                 "l2_at_pivot_deg": r["l2_ref"] + r.get("pivot_scan_deg", 0.0) + float(m.l2_shift_deg[j]) + l2s,
@@ -682,6 +722,10 @@ def main():
                     help="Stage F 3(b): fitted per-session L2 offset [deg] with prior N(MU, SIGMA), e.g. E331 6 2")
     ap.add_argument("--l1-session", nargs=3, action="append", default=[], metavar=("SESSION", "MU", "SIGMA"),
                     help="per-session L1 offset prior N(MU, SIGMA) (default E331 N(0, 5))")
+    ap.add_argument("--l1-episodes", action="append", default=[], metavar="SESSION",
+                    help="one L1 per BC11-BLEN episode (logbook setting + residual + drift) instead of per-run shifts")
+    ap.add_argument("--l1-episode-priors", nargs=3, type=float, default=list(L1_EPISODE_PRIORS),
+                    metavar=("RESID_SIGMA", "DRIFT_MU", "DRIFT_SIGMA"), help="[deg], [deg/h], [deg/h] (0.3 0.2 0.15)")
     ap.add_argument("--veff-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
                     help="fit the session's TCAV voltage (streak calibration) with a fractional prior SIGMA")
     ap.add_argument("--veff-bound", nargs=2, action="append", default=[], metavar=("SESSION", "BOUND"),
@@ -707,6 +751,9 @@ def main():
         L2_SESSION[sn] = (float(mu), float(sg))
     for sn, mu, sg in args.l1_session:
         L1_SESSION_MU[sn], L1_SESSION_SIGMA[sn] = float(mu), float(sg)
+    for sn in args.l1_episodes:
+        rs, dm, ds = args.l1_episode_priors
+        L1_EPISODES[sn] = {"file": L1_EPISODE_FILE[sn], "resid_sigma_deg": rs, "drift_mu_deg_h": dm, "drift_sigma_deg_h": ds}
     for sn, sg in args.veff_sigma:
         VEFF_SIGMA[sn] = float(sg)
     for sn, b in args.veff_bound:
@@ -730,7 +777,7 @@ def main():
            "lambda_reach": LAMBDA_REACH, "model2": MODEL2,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
-                              "freeze_knobs": sorted(FREEZE_KNOBS),
+                              "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,

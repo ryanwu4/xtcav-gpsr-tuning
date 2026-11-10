@@ -637,6 +637,41 @@ class ForwardModel(torch.nn.Module):
                                                             device=self.delta_raw.device))
         self.l1_session_sigma, self.l1_session_mu = float(sigma_deg), float(mu_deg)
 
+    def attach_l1_episodes(self, episode_of_run, nominal_minus_anchor_deg, lock_time_h, resid_sigma_deg: float,
+                           drift_mu_deg_h: float, drift_sigma_deg_h: float) -> None:
+        """Stage G (Ryan 11-09): L1 per BC11-BLEN episode instead of per run. The BLEN feedback holds the BC11
+        compression from the lock on, so every run of an episode has the same beam-relative L1:
+            L1(run) = anchor(run) + [nominal(ep) - anchor(run)] + resid(ep) + drift * t_lock(ep)  (+ session offset)
+        i.e. the episode's logbook setting, a small per-episode residual (prior N(0, resid_sigma)) and a slow drift
+        of the setting-to-beam offset since the session start (prior N(drift_mu, drift_sigma) [deg/h]). Per-run
+        arrays (episode index, nominal - anchor [deg], lock time [h]) in the run order of run_idx; replaces the
+        per-run shifts (l1_shift_deg is frozen and unused)."""
+        dev = self.delta_raw.device
+        ep = torch.as_tensor(episode_of_run, dtype=torch.long, device=dev)
+        self.register_buffer("l1_ep_idx", ep)
+        self.register_buffer("l1_ep_base_deg", torch.as_tensor(nominal_minus_anchor_deg, dtype=torch.float64, device=dev))
+        self.register_buffer("l1_ep_t_h", torch.as_tensor(lock_time_h, dtype=torch.float64, device=dev))
+        self.l1_ep_resid_deg = torch.nn.Parameter(torch.zeros(int(ep.max()) + 1, dtype=torch.float64, device=dev))
+        self.l1_drift_deg_h = torch.nn.Parameter(torch.full((), float(drift_mu_deg_h), dtype=torch.float64, device=dev))
+        self.l1_ep_resid_sigma, self.l1_drift_mu, self.l1_drift_sigma = (float(resid_sigma_deg), float(drift_mu_deg_h),
+                                                                         float(drift_sigma_deg_h))
+        with torch.no_grad():
+            self.l1_shift_deg.zero_()
+        self.l1_shift_deg.requires_grad_(False)
+
+    def l1_run_shift_deg(self) -> torch.Tensor:
+        """Per-run L1 shift from the anchor [deg], without the session offset: the episode model's, or l1_shift_deg."""
+        if getattr(self, "l1_ep_idx", None) is None:
+            return self.l1_shift_deg
+        return self.l1_ep_base_deg + self.l1_ep_resid_deg[self.l1_ep_idx] + self.l1_drift_deg_h * self.l1_ep_t_h
+
+    def l1_episode_chi2(self) -> torch.Tensor:
+        """Prior of the episode model (0 without it), in the knob-ridge units (the caller multiplies by lambda)."""
+        if getattr(self, "l1_ep_idx", None) is None:
+            return torch.zeros((), dtype=torch.float64, device=self.delta_raw.device)
+        return (((self.l1_ep_resid_deg / self.l1_ep_resid_sigma) ** 2).sum()
+                + ((self.l1_drift_deg_h - self.l1_drift_mu) / self.l1_drift_sigma) ** 2)
+
     def attach_l2_session(self, mu_deg: float, sigma_deg: float) -> None:
         """Stage F 3(b): one fitted L2 offset [deg] common to all rows of a session, on top of the per-run
         shifts (E331: the machine's drive compresses ~6 deg of L2 earlier than the model relative to the D-W
@@ -684,8 +719,9 @@ class ForwardModel(torch.nn.Module):
                 l2 = l2 + l2_sess
             k[:, self._l2_col] = (k[:, self._l2_col]
                                   + (l2 / self._l2_span_deg).to(torch.float32)).clamp(0.0, 1.0)
-        if self.l1_shift_deg.requires_grad or bool((self.l1_shift_deg != 0.0).any()):
-            l1 = self._per_row(self.l1_shift_deg)
+        if (getattr(self, "l1_ep_idx", None) is not None or self.l1_shift_deg.requires_grad
+                or bool((self.l1_shift_deg != 0.0).any())):
+            l1 = self._per_row(self.l1_run_shift_deg())
             if getattr(self, "l1_session_deg", None) is not None:
                 l1 = l1 + self.l1_session_deg
             k[:, self._l1_col] = (k[:, self._l1_col]
@@ -1079,6 +1115,8 @@ def _nuisance_prior(model, l2ref_sigma_deg=0.3, nu_y_sigma_ln=None,
             l = l + ((model.l2_shift_deg / l2ref_sigma_deg) ** 2).sum()
         if model.l1_shift_deg.requires_grad:
             l = l + ((model.l1_shift_deg / l1ref_sigma_deg) ** 2).sum()
+        if hasattr(model, "l1_episode_chi2"):      # Stage G episode L1 (0 without it)
+            l = l + model.l1_episode_chi2()
         if model.l2_gain_m1.requires_grad:
             l = l + ((model.l2_gain_m1 / model.l2_gain_sigma) ** 2).sum()
         # beam latent (Stage D2): the model's own p(s|knobs), same χ² units

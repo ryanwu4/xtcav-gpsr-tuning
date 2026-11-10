@@ -39,7 +39,7 @@ INJECTOR_KEYS = ("laser_timing_ps", "GUNF:rf_field_scale", "GUNF:theta0_deg", "d
 
 def reset(m):
     for p in (m.delta_raw, m.l2_shift_deg, m.l1_shift_deg, m.l2_gain_m1, getattr(m, "delta_sess_raw", None),
-              getattr(m, "ff_pull", None)):
+              getattr(m, "ff_pull", None), getattr(m, "l1_ep_resid_deg", None)):  # episode L1: residuals, drift kept
         if p is not None:
             p.zero_()
 
