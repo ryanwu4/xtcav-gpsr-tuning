@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 19:05
+Last updated: 11-09 19:10
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -50,9 +50,9 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 
 | Where | Job | Tag | State |
 |---|---|---|---|
-| CPU (4 cores) | Validation: 2 prior-state rows (16022 step 15, 16029 step 14), with and without the feedback | s2e_efbval_cavity / s2e_efbval_none | running since 17:27 |
-| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | after validation and the running sub02 check (~18:40, ~2.5-3 h) |
-| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 |
+| CPU (4 cores) | Validation: 2 prior-state rows (16022 step 15, 16029 step 14), with and without the feedback | s2e_efbval_cavity / s2e_efbval_none | done 19:05: feedback exact (energies within 0.02 %, fields held, twin bit-identical); with CSR the beam-held frame over-compresses this state and BC20 loses 70-80 % (CSR off: centroids collapse from +5 mm to 0, no loss) |
+| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | running since 19:07 (~20:30, scored ~21:05) |
+| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 (~21:05-22:30, scored ~23:00) |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | paused for the jump (#EFB), restored automatically after P2 |
 
 ## Queue
