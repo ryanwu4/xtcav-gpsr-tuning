@@ -61,7 +61,7 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 | | Fix of the feedback's tracking (its CSR reference orbit), then P1 / P2 again | | waits for Ryan (options in the 11-10 log); the BC20 re-tune question is moot until then |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | resumed 01:11 (jointA running since 01:12); paused again for the second pass (#EFB2) after jointA, restored automatically after P2 |
 
-**L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (+0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) running on GPU 0 since 00:02 (~02:00), then its Bmad check.
+**L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (+0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) done 01:51: fit loss 0.3827 (free per-run L1: 0.3805), but the fitted drift is -0.58 deg/h, against the +0.2 +- 0.15 prior (the lambda-scaled priors are weak next to the images); Bmad check after the P1 / P2 second pass.
 
 ## Queue
 
