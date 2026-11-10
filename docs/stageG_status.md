@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-10 09:15
+Last updated: 11-10 09:30
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -34,7 +34,7 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | GPU 0 | Real data, injector + sextupole strengths frozen | E331_G_scratch_noinjsext | done 12:38: fit loss 0.3276; Bmad vs measured 1.30 (surrogate claims 0.82), no better than the injector alone frozen |
 | GPU 0 | Real data, identified directions, 10 % cut (10 directions) | E331_G_scratch_sub10 | done 14:30 (111 min): fit loss 0.4445 (5 % cut 0.3805, full 0.3223), pull rms 0.17; **Bmad vs measured 1.14** (surrogate claims 1.11, surrogate vs Bmad 0.58: honest); witness 111 um rms in Bmad |
 | GPU 0 | Real data, identified directions, 2 % cut (27 directions) | E331_G_scratch_sub02 | done 16:20 (108 min): fit loss 0.4156, **worse than the 5 % cut (0.3805) whose state lies inside the 2 % space**: the optimizer ended in a worse basin (pulls \|p\| 4.7 vs 2.0); **Bmad vs measured 1.36**, surrogate claims 1.01, surrogate vs Bmad 1.01 (dishonest again; the 5 % / 10 % cuts were 0.59 / 0.58) |
-| GPU 0 | Same 2 % cut, started at the 5 % fit's state | E331_G_scratch_sub02_from05 | done 00:02 (116 min): fit loss **0.3695** (5 % cut 0.3805, cold 2 % 0.4156), but in the cold run's region (pull rms 0.73: S2ELkG +2.7, witness laser length -2.0); Bmad check after P2 |
+| GPU 0 | Same 2 % cut, started at the 5 % fit's state | E331_G_scratch_sub02_from05 | done 00:02 (116 min): fit loss **0.3695** (5 % cut 0.3805, cold 2 % 0.4156), but in the cold run's region (pull rms 0.73: S2ELkG +2.7, witness laser length -2.0); **Bmad vs measured 1.29** (5 % cut 1.00), surrogate vs Bmad 0.90: surrogate error, not a better state |
 | GPU 0 | Shared-state joint E300 + E331 fit, 20 joint directions | E300+E331_A_G_scratch_subJ05 | done 18:36 (135 min): loss 0.4627, **E300 0.8414** (earlier joint fits 0.58-0.65), E331 0.3909 (E331 alone at 5 %: 0.3805); the shared sextupole / launch-quad moves are 0.1-0.5 sigma in E331's wide priors but 1.4-5 sigma in E300's 1 % readback priors; E331 half's Bmad check done 03:08: **Bmad vs measured 1.15** (E331-only 5 % cut 1.00, prior 1.56), surrogate claims 0.98, surrogate vs Bmad 0.90 (5 % cut 0.59) |
 | GPU 0 | Joint E300 + E331 sensitivity (shared-state coordinates) | results/stageG/identifiability/joint_scratch_prior | done 12:10: 20 directions at 5 % (E331 alone 16); E300 adds little |
 | CPU (60 workers) | Known-answer state B (inputs drawn at 1 sigma, seed 20261108, pull rms 0.88): Impact-T + Bmad at 237 steps, then its targets | s2e_probe_E331_tB, results/stageG/truth/tB | done 00:34: 237 ok, 0 failed; 237 targets |
