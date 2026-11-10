@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 16:50
+Last updated: 11-09 17:35
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -43,6 +43,17 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | GPU 0 | Retraining (Ryan 11-09): fine-tune the from-scratch MFFF model, ~30 epochs, same recipe, on the pool + BC20 block + every Bmad probe row with MFFF beams except the two known-answer states (unweighted); then the new model's error at both truths, recovery A / B full fits, real-data full and identified-directions fits, Bmad-checked | | after the joint fit (~20:00) |
 
 Scripts: scripts/stageG_ident_gpu_queue.sh, stageG_ident_cpu_queue.sh, stageG_ident_{gpu,cpu}_queue2.sh (logs results/stageG/logs/). Ryan pulled FACET2-S2E's main checkout to 88841b6 on 11-08 21:57; that version imports facet2_daq, which bmad-qpad-dev lacks, so the probes run on a detached worktree at 361671f (twobunch-s2e-rl/.worktrees/FACET2-S2E_361671f), the version every earlier probe used (Ryan 11-08: fine to stay on it for now).
+
+## Energy-reference test (Ryan 11-09, high priority; plan docs/stageG_energy_reference_plan.md)
+
+Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % below the bend energies (4-7 mm off axis at the BC20 sextupoles); the machine's feedbacks hold the beam. New tracking option (twobunch-s2e-rl stageG-energyfb a3d97b9): beam held at the design energies by a cavity feedback, magnet fields held, energy-offset knobs removed.
+
+| Where | Job | Tag | State |
+|---|---|---|---|
+| CPU (4 cores) | Validation: 2 prior-state rows (16022 step 15, 16029 step 14), with and without the feedback | s2e_efbval_cavity / s2e_efbval_none | running since 17:27 |
+| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | after validation and the running sub02 check (~18:40, ~2.5-3 h) |
+| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 |
+| CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | paused for the jump (#EFB), restored automatically after P2 |
 
 ## Queue
 
