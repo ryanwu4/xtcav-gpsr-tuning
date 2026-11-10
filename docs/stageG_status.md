@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-09 16:35
+Last updated: 11-09 16:50
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -32,7 +32,7 @@ Question: do the E331 images pin down fewer machine inputs than the fits vary (4
 | GPU 0 | Recovery B, identified directions | E331_R_tB_sub05 | done 08:45: pull error 0.88 (= truth); Bmad 0.80, surrogate 0.685 (honest) |
 | GPU 0 | Real data, injector frozen | E331_G_scratch_noinj | done 10:39: fit loss 0.3242 (full 0.3223); Bmad vs measured 1.28 (surrogate claims 0.81; full fit 1.50, identified directions 1.00) |
 | GPU 0 | Real data, injector + sextupole strengths frozen | E331_G_scratch_noinjsext | done 12:38: fit loss 0.3276; Bmad vs measured 1.30 (surrogate claims 0.82), no better than the injector alone frozen |
-| GPU 0 | Real data, identified directions, 10 % cut (10 directions) | E331_G_scratch_sub10 | done 14:30 (111 min): fit loss 0.4445 (5 % cut 0.3805, full 0.3223), pull rms 0.17; Bmad probe done 16:06, scoring |
+| GPU 0 | Real data, identified directions, 10 % cut (10 directions) | E331_G_scratch_sub10 | done 14:30 (111 min): fit loss 0.4445 (5 % cut 0.3805, full 0.3223), pull rms 0.17; **Bmad vs measured 1.14** (surrogate claims 1.11, surrogate vs Bmad 0.58: honest); witness 111 um rms in Bmad |
 | GPU 0 | Real data, identified directions, 2 % cut (27 directions) | E331_G_scratch_sub02 | done 16:20 (108 min): fit loss 0.4156, **worse than the 5 % cut (0.3805) whose state lies inside the 2 % space**: the optimizer ended in a worse basin (pulls \|p\| 4.7 vs 2.0); Bmad check next on CPU |
 | GPU 0 | Same 2 % cut, started at the 5 % fit's state | E331_G_scratch_sub02_from05 | queued after retraining (Ryan: earlier?) |
 | GPU 0 | Shared-state joint E300 + E331 fit, 20 joint directions | E300+E331_A_G_scratch_subJ05 | running since 16:20 (~18:50) |
