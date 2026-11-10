@@ -56,6 +56,8 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 | CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 (~2 h, scored ~+35 min) |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | paused for the jump (#EFB), restored automatically after P2 |
 
+**L1 per BC11-BLEN episode** (Ryan 11-09: the L1 model going forward): run_stageE_fit.py --l1-episodes E331, one L1 per episode = logbook setting + residual (0.3 deg) + drift at the lock (+0.2 +- 0.15 deg/h) + session offset (table results/stageG/identifiability/e331_l1_episodes.txt). First fit: E331_G_scratch_sub05_l1ep (the 5 % cut fit with only this changed) on GPU 0 after the warm 2 % rerun, then its Bmad check.
+
 ## Queue
 
 Times are estimates.
