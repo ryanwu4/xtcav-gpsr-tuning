@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-10 13:16
+Last updated: 11-10 13:50
 
 Server crash Fri 11-06 ~21:20; no GPU driver after the Sat 10:53 reboot; driver 595.99.02 installed and the box rebooted Sat ~22:20 (both GPUs back). Stage G resumed Sat 22:40.
 
@@ -61,6 +61,7 @@ Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % be
 | CPU (60 workers) | P1 and P2 again with the fix (prior state; 5 % cut state), paired with the old probes | s2e_efb2_E331_prior, s2e_efb2_E331_sub05 | P1 done 05:19: **transmission 100 %**; Bmad vs measured 1.82 (twin 1.56), separation 0.42 (twin 1.34): the drive-witness spacing at XTCAVF collapses (219 -> -6 um median), half in BC11 / BC14, half in BC20, whose pair R56 is 6.6 mm on energy vs 0.76 mm in the twin (T566 -168 mm; the twin's beam 1.5 % low cancelled most of R56). P2 done 07:30: transmission 100 %, **Bmad vs measured 1.56 (old frame 1.00)**, same BC20 mechanism (pair R56 6.2 vs 0.57 mm); the CPU queue list was restored 07:30 |
 | | **Review 11-10 09:00 (log): the feedback targets Bmad's P0C, 3.5 MeV below the machine at DL10 / BC11 (121.47 / 331.47 vs 125.1 / 335.0 MeV; Bmad L0AFEND 64.0 vs the injector beam 68.2 MeV)**; ~100 um of the upstream spacing loss is the old frame's DL10 artefact (beam 3 % above P0C, T566 -230 mm), not BC11 / BC14 compression | | P1b and any re-tracking wait for the reference-energy fix (Ryan) |
 | CPU (3 cores, then 60 workers) | **Reference fix (Ryan 11-10): design reference, P0C 125 / 335 / 4500 / 10000 MeV** (stageG-energyfb 657d359; L0B's lattice voltage solved per row, energy-offset inputs ignored); validation rows 249 / 265 / 296, then P1 again on the design reference | s2e_efbval5_cavity, s2e_efb3_E331_prior | validation passed 13:08 (targets 125.00 / 335.00 / 4499.92 / 9999.92 MeV, 100 % transmission, spacing within a few um of the pre-fix rows); P1 on the design reference running (chain3, ~15:35 scored; CPU queue list paused, restored automatically); reviewer agent auditing the modelling assumptions (results/stageG/review_1110b/) before any large data generation |
+| | **Review 11-10 13:45 (log) before any large data generation, waits for Ryan:** (1) the golden centre is not a two-bunch working point in the new frame (XTCAVF spacing 200 -> 8 um): pilot of a few hundred rows to pick the box centre; (2) the lattice applies an X-band wake from L1XF, which the machine does not have (~0.4-0.8 deg of L1); (3) energy offsets as feedback-target offsets (BC14 steps vary 0.1-0.45 % rms, BC20 unchecked); (4) mover box; (5) CSR bins; (6) laser heater | | waits for Ryan |
 | | Ryan's calls: keep the split-pass fix or switch to assert mode (FACET2-S2E's instant energy reset at BC14 / BC20); P1b (prior state with L1 +1.2 deg, L2 re-measured): re-anchor only, or also re-tune BC20 | | waits for Ryan |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | jointA done 03:08; paused for the second pass (#EFB2), restored automatically after P2 |
 
