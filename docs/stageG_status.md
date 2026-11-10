@@ -46,13 +46,14 @@ Scripts: scripts/stageG_ident_gpu_queue.sh, stageG_ident_cpu_queue.sh, stageG_id
 
 ## Energy-reference test (Ryan 11-09, high priority; plan docs/stageG_energy_reference_plan.md)
 
-Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % below the bend energies (4-7 mm off axis at the BC20 sextupoles); the machine's feedbacks hold the beam. New tracking option (twobunch-s2e-rl stageG-energyfb a3d97b9): beam held at the design energies by a cavity feedback, magnet fields held, energy-offset knobs removed.
+Our Bmad tracking holds the lattice energy, so the wakes leave the beam 1-2 % below the bend energies (4-7 mm off axis at the BC20 sextupoles); the machine's feedbacks hold the beam. New tracking option (twobunch-s2e-rl stageG-energyfb 3d901fe): beam held at the design energies by a cavity feedback through the cavities' GRADIENT_ERR (P0C, magnets and the reference particle stay at design), energy-offset knobs removed. The first version (a3d97b9: GRADIENT raised, magnet fields held) let P0C rise 1.4 % above the beam and lost the reference particle at the Q1EL aperture in 47 of P1's first 60 rows.
 
 | Where | Job | Tag | State |
 |---|---|---|---|
 | CPU (4 cores) | Validation: 2 prior-state rows (16022 step 15, 16029 step 14), with and without the feedback | s2e_efbval_cavity / s2e_efbval_none | done 19:05: feedback exact (energies within 0.02 %, fields held, twin bit-identical); with CSR the beam-held frame over-compresses this state and BC20 loses 70-80 % (CSR off: centroids collapse from +5 mm to 0, no loss) |
-| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | running since 19:07 (~20:30, scored ~21:05) |
-| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 (~21:05-22:30, scored ~23:00) |
+| CPU (3 cores) | Validation of the fix: rows 249 and 296 (failed before) and 265 (ok before, cross-check against the field-held row) | s2e_efbval2_cavity | running since 20:15 (~20:45) |
+| CPU (60 workers) | P1: E331 prior state with the feedback, paired with the existing probe (237 rows) | s2e_efb_E331_prior | first attempt stopped 20:13 (reference particle lost, see above; 13 ok rows kept in s2e_efb_E331_prior_fieldheld); restart after the validation (~2 h, scored ~+35 min) |
+| CPU (60 workers) | P2: E331 identified-directions (5 % cut) state with the feedback (237 rows) | s2e_efb_E331_sub05 | after P1 (~2 h, scored ~+35 min) |
 | CPU | The other Bmad checks (joint fit, warm 2 % rerun, new-model checks, recovery subsets) | cpu_items.txt | paused for the jump (#EFB), restored automatically after P2 |
 
 ## Queue
