@@ -22,7 +22,7 @@ XG = Path(__file__).resolve().parents[1]
 DATA = XG / "data"
 # feedback points (twobunch_s2e_rl.sim.bmad.FEEDBACK_POINTS), BC14 entrance, the four BC20 sextupoles with movers
 # (their first halves: S1EL etc. are lords outside the tracked range, Tao keeps no beam there; #1 exit = centre)
-EXTRA_POINTS = ["BX0FBEG", "BC11CBEG", "ENDL2F", "BEGBC14_1", "ENDL3F_2", "S1EL#1", "S2EL#1", "S2ER#1", "S1ER#1"]
+EXTRA_POINTS = ["PR10571", "BX0FBEG", "BC11CBEG", "ENDL2F", "BEGBC14_1", "ENDL3F_2", "S1EL#1", "S2EL#1", "S2ER#1", "S1ER#1"]
 
 
 def main():
