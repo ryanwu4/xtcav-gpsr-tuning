@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# RETIRED 2026-11-11: the provisional env bmad-qpad-20261023 was removed (Ryan); use scripts/stageG_campaign_run_cleanenv.sh.
 # Production tracking run on the newer Bmad build (Ryan 11-10): env bmad-qpad-20261023 (Bmad 20261023, pytao 1.3.3;
 # see its README_provisional.txt), twobunch-s2e-rl branch stageG-energyfb, lattice FACET2-S2E local branch
 # no-l1xf-wake (no L1XF X-band wake, tao init readable by the newer Tao). Same use as stageG_energyfb_probe_run.sh.
