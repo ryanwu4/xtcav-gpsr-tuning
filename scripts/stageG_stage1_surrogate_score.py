@@ -9,7 +9,8 @@ Test sets: "holdout" = the 288 stage-1 rows on held-out injector points; "e331" 
 steps tracked in the same set-up (data/s2e_efb5_E331_prior, table processed/efb5_E331_prior_mfff_P4096_2026-11-11).
 Rows need both bunches density-valid. Per quantity: spacing and energy difference as rms / median-absolute error
 and bias; bunch length, transverse sizes, normalized emittances and energy spread per bunch as the rms error of the
-log ratio, quoted as a relative error (exp(rms) - 1), with the median ratio as the bias. Truth uses the table's
+log ratio, quoted as a relative error (exp(rms) - 1), with the median ratio as the bias; emittances both as the
+full rms value (norm_emit) and as the 90 % core (core_emit, our standard). Truth uses the table's
 4,096 particles per bunch, the surrogate N_SAMPLE sampled particles, both through twobunch_cnf.properties.
 """
 import argparse
@@ -28,7 +29,35 @@ D = "2026-11-11"
 TABLES = {"holdout": TB / f"processed/energyfb_stage1_mfff_P4096_{D}.h5", "e331": TB / f"processed/efb5_E331_prior_mfff_P4096_{D}.h5"}
 N_SAMPLE = 4096
 ABS = {"bunch_spacing": 1e6, "energy_difference": 1e-6}                      # -> um, MeV
-REL = ["sigma_z", "sigma_x", "sigma_y", "norm_emit_x", "norm_emit_y", "energy_spread"]
+REL = ["sigma_z", "sigma_x", "sigma_y", "norm_emit_x", "norm_emit_y", "core_emit_x", "core_emit_y", "energy_spread"]
+MC2 = 510998.95
+
+
+def core_emit(parts, a, frac=0.9):
+    """Normalized emittance of the 90 % core in one plane (a = 0 for x, 1 for y): our emittance standard,
+    pmd-beamphysics P.twiss(plane, fraction=0.9), in torch for a batch (checked against pmd on a Bmad beam). As pmd:
+    the single-particle amplitude J from (u, p_u / mc) with the whole bunch's Twiss parameters, the fraction with
+    the smallest J kept, then the emittance of those with the linear energy correlation (dispersion) removed, times
+    their mean momentum / mc. (B,)"""
+    u, pu = parts[..., a], parts[..., 3 + a]
+    cov = lambda x, y: ((x - x.mean(1, keepdim=True)) * (y - y.mean(1, keepdim=True))).sum(1, keepdim=True) / (x.shape[1] - 1)
+    pn = pu / MC2
+    suu, spp, sup = cov(u, u), cov(pn, pn), cov(u, pn)
+    amp = spp * u**2 - 2 * sup * u * pn + suu * pn**2                      # proportional to J (same ordering)
+    keep = torch.argsort(amp, dim=1)[:, : int(frac * u.shape[1])]
+    c = parts.gather(1, keep.unsqueeze(-1).expand(-1, -1, 6))
+    ptot = torch.sqrt((c[..., 3:] ** 2).sum(-1)); pm = ptot.mean(1, keepdim=True)
+    x, xp, d = c[..., a], c[..., 3 + a] / pm, ptot / pm
+    d2, xd, pd = cov(d, d), cov(x, d), cov(xp, d)
+    eb, eg, ea = cov(x, x) - xd**2 / d2, cov(xp, xp) - pd**2 / d2, -cov(x, xp) + xd * pd / d2
+    return (torch.sqrt((eb * eg - ea**2).clamp_min(0)) * pm / MC2).squeeze(1)
+
+
+def observables_with_core(drive, witness):
+    out = {**{f"drive_{a}": b for a, b in per_bunch(drive).items()}, **{f"witness_{a}": b for a, b in per_bunch(witness).items()}, **inter_bunch(drive, witness)}
+    for name, parts in (("drive", drive), ("witness", witness)):
+        out[f"{name}_core_emit_x"], out[f"{name}_core_emit_y"] = core_emit(parts.double(), 0), core_emit(parts.double(), 1)
+    return out
 
 
 @torch.no_grad()
@@ -44,9 +73,9 @@ def score(model, table, rows_mask, dev, batch=32):
     for i0 in range(0, len(use), batch):
         idx = use[i0:i0 + batch]
         k = ds.knobs[idx].to(dev)
-        p = model.observables(k, n=N_SAMPLE, generator=g)
+        p = observables_with_core(model.sample_bunch(k, 0, N_SAMPLE, generator=g), model.sample_bunch(k, 1, N_SAMPLE, generator=g))
         td, tw = (ds.drive[idx].to(dev) * sc[0][1] + sc[0][0]), (ds.witness[idx].to(dev) * sc[1][1] + sc[1][0])
-        t = {**{f"drive_{a}": b for a, b in per_bunch(td).items()}, **{f"witness_{a}": b for a, b in per_bunch(tw).items()}, **inter_bunch(td, tw)}
+        t = observables_with_core(td, tw)
         for key in list(ABS) + [f"{b}_{q}" for b in ("drive", "witness") for q in REL]:
             pred.setdefault(key, []).append(p[key].double().cpu().numpy()); true.setdefault(key, []).append(t[key].double().cpu().numpy())
     out = {"n": int(len(use))}
@@ -69,7 +98,10 @@ def main():
     ap.add_argument("--out-tag", default=None)
     a = ap.parse_args()
     run = TB / f"trained/energyfb_stage1_mfff_{a.tag}_{D}"
-    ckpt = Path(a.ckpt) if "/" in a.ckpt else run / "checkpoints" / a.ckpt
+    if a.ckpt == "best":                                       # the saved checkpoint with the lowest validation metric
+        ckpt = min((run / "checkpoints").glob("best-*.ckpt"), key=lambda q: float(q.stem.rsplit("=", 1)[1]))
+    else:
+        ckpt = Path(a.ckpt) if "/" in a.ckpt else run / "checkpoints" / a.ckpt
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     model = load_flow(str(ckpt), map_location=dev).to(dev).eval()
     roles = json.loads((TB / f"processed/energyfb_stage1_mfff_P4096_{D}_roles{'' if a.tag == 'full' else '_' + a.tag}.json").read_text())["roles"]
