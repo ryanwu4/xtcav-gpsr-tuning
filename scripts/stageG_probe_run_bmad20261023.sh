@@ -12,6 +12,8 @@ OUT=$XG/data/$NAME
 [ -f $OUT/manifest.json ] || { echo "no $OUT/manifest.json"; exit 1; }
 cd $WT
 ulimit -s unlimited
+# Impact-T (ImpactTexe) is only in bmad-qpad-dev: found through PATH for rows that need a new injector beam
+export PATH=$PATH:/home/rwu4/miniconda3/envs/bmad-qpad-dev/bin
 echo "[$(date +%H:%M)] $NAME start (twobunch $(git rev-parse --short HEAD), FACET2-S2E $(git -C $FACET2_S2E_ROOT rev-parse --short HEAD), Bmad 20261023)"
 PYTHONPATH=$WT/src:$FACET2_S2E_ROOT/src OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 nice -n 10 \
   /home/rwu4/miniconda3/envs/bmad-qpad-20261023/bin/python -u -m twobunch_s2e_rl.datagen.injector_campaign \
