@@ -16,6 +16,7 @@ XG = Path(__file__).resolve().parents[1]
 S = Path("/home/rwu4/photoinjector-rl/twobunch-s2e-rl/data/energyfb_stage1_2026-11-10")
 OUT = XG / "results" / "stageG" / "stage1"
 INK, MUTED, FAINT, GRID, BLUE, ORANGE = "#22262E", "#6B7280", "#C9CDD4", "#ECEEF1", "#2a78d6", "#eb6834"
+MEASURED = (8, 333)  # um: range of the measured E331 / E300 drive-witness separations (results/stageG/pilot/e331_match.txt, e300_match.txt)
 PLAIN = {"L1PhaseSet": "L1 phase", "L2PhaseSet": "L2 phase", "L0BPhaseSet": "L0B phase", "BC14EnergyOffset": "BC14 energy setpoint",
          "BC20EnergyOffset": "BC20 energy setpoint", "distgen:t_dist:dists:d2:avg_t:value": "laser delay", "distgen:total_charge:value": "bunch charge",
          "drive_fraction": "drive charge fraction", "distgen:t_dist:dists:d1:sigma_t:value": "witness pulse length",
@@ -102,6 +103,17 @@ def main():
     for name in ("ex_d", "ex_w"):
         top = sorted(keys, key=lambda k: -abs(sens[name]["coef"][k]))[:6]
         L.append(f"  {'drive' if name == 'ex_d' else 'witness'} (R2 {sens[name]['r2']:.2f}): " + ", ".join(f"{plain(k)} {sens[name]['coef'][k]:+.1f}" for k in top))
+    # losses by sub-block, and against the input that drives them most (S2EL strength)
+    L.append("-- losses by sub-block (sextupole strengths: around the machine readbacks / whole box; mover range): share of rows below 99 % and below 90 % transmission")
+    summ["loss_by_block"] = {}
+    for sr in ("measured", "box"):
+        for mr in ("1mm", "2mm"):
+            t = np.array([r["T"] for r in rows if r["sextupole_region"] == sr and r["mover_range"] == mr])
+            summ["loss_by_block"][f"{sr}/{mr}"] = [len(t), float(np.mean(t < 0.99)), float(np.mean(t < 0.9))]
+            L.append(f"  sextupoles {'near readbacks' if sr == 'measured' else 'whole box':14s} movers {mr}: n {len(t):4d}, below 99 %: {100 * np.mean(t < 0.99):4.1f} %, below 90 %: {100 * np.mean(t < 0.9):3.1f} %")
+    s2 = np.array([r["knobs"]["S2ELkG"] for r in rows]); edges = np.percentile(s2, [0, 25, 50, 75, 100])
+    L.append("  by S2EL strength quartile (kG, strongest first): " + ", ".join(
+        f"{edges[i]:.0f}..{edges[i + 1]:.0f}: {100 * np.mean(T[(s2 >= edges[i]) & (s2 <= edges[i + 1])] < 0.99):.0f} %" for i in range(4)))
     if failed:
         L.append("-- failed rows: " + "; ".join(f"{i}: {' '.join(e)[:110]}" for i, e in failed[:8]))
     (OUT / "summary.txt").write_text("\n".join(L) + "\n"); (OUT / "summary.json").write_text(json.dumps(summ, indent=1))
@@ -109,22 +121,24 @@ def main():
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.edgecolor": FAINT, "xtick.color": MUTED, "ytick.color": MUTED,
                          "axes.labelcolor": INK, "axes.spines.top": False, "axes.spines.right": False})
-    fig, ax = plt.subplots(1, 3, figsize=(14.5, 4.2), gridspec_kw={"wspace": 0.28})
+    fig, ax = plt.subplots(1, 3, figsize=(15.5, 4.3), gridspec_kw={"wspace": 0.3, "width_ratios": [1, 1.15, 0.8]}, layout="constrained")
     Rm = [r for r in rows if r["phase_region"] == "measured_scans" and r["T"] > 0.9]; Rb = [r for r in rows if r["phase_region"] == "box" and r["T"] > 0.9]
     bins = np.linspace(-300, 900, 49)
     ax[0].hist(np.clip([r["spacing"] for r in Rb], -300, 900), bins=bins, color=FAINT, label="whole box")
     ax[0].hist(np.clip([r["spacing"] for r in Rm], -300, 900), bins=bins, color=INK, alpha=0.9, label="measured-scan region", rwidth=0.82)
-    ax[0].axvline(0, color=MUTED, lw=1, ls=(0, (1, 2))); ax[0].set_xlabel("drive-witness spacing at the XTCAV (µm; clipped at -300 / 900)"); ax[0].set_ylabel("rows")
+    ax[0].axvspan(*MEASURED, color=BLUE, alpha=0.12, lw=0); ax[0].text(MEASURED[1], ax[0].get_ylim()[1] * 0.72, " measured\n separations", color=BLUE, fontsize=9, va="top")
+    ax[0].axvline(0, color=MUTED, lw=1, ls=(0, (1, 2))); ax[0].set_xlabel("drive-witness spacing at the XTCAV (µm)\nclipped at -300 / 900"); ax[0].set_ylabel("rows")
     ax[0].set_title("Spacing covered", loc="left", fontweight="bold", color=INK, fontsize=11); ax[0].legend(frameon=False, fontsize=9)
     l2 = np.array([r["knobs"]["L2PhaseSet"] for r in Rm]); l1 = np.array([r["knobs"]["L1PhaseSet"] for r in Rm]); sp = np.array([r["spacing"] for r in Rm])
-    sc = ax[1].scatter(l2, sp, c=l1, cmap="Blues_r", s=9, vmin=-26, vmax=-19.5, linewidths=0)
+    sc = ax[1].scatter(l2, sp, c=l1, cmap="Greys_r", s=9, vmin=-27.5, vmax=-18, linewidths=0)
+    ax[1].axhspan(*MEASURED, color=BLUE, alpha=0.12, lw=0)
     ax[1].axhline(0, color=MUTED, lw=1, ls=(0, (1, 2))); ax[1].set_ylim(-250, 700); ax[1].set_xlabel("L2 phase (deg)"); ax[1].set_ylabel("spacing at the XTCAV (µm)")
-    cb = fig.colorbar(sc, ax=ax[1], fraction=0.045, pad=0.02); cb.set_label("L1 phase (deg)"); cb.outline.set_visible(False)
+    cb = fig.colorbar(sc, ax=ax[1], fraction=0.045, pad=0.02, boundaries=np.linspace(-26, -19.5, 64), ticks=[-26, -24, -22, -20]); cb.set_label("L1 phase (deg)"); cb.outline.set_visible(False)
     ax[1].set_title("Measured-scan region: spacing against L2", loc="left", fontweight="bold", color=INK, fontsize=11)
     top = sorted(keys, key=lambda k: -abs(sens["spacing"]["coef"][k]))[:9][::-1]
     ax[2].barh([plain(k) for k in top], [sens["spacing"]["coef"][k] for k in top], color=INK, height=0.6)
     ax[2].axvline(0, color=MUTED, lw=1); ax[2].xaxis.grid(True, color=GRID); ax[2].set_axisbelow(True); ax[2].spines["left"].set_visible(False); ax[2].tick_params(axis="y", length=0)
-    ax[2].set_xlabel("spacing change over half the input's range (µm)")
+    ax[2].set_xlabel("spacing change over half\nthe input's range (µm)")
     ax[2].set_title("What moves the spacing", loc="left", fontweight="bold", color=INK, fontsize=11)
     fig.savefig(OUT / "stage1_overview.png", dpi=150, bbox_inches="tight", facecolor="white"); print(OUT / "stage1_overview.png")
 
