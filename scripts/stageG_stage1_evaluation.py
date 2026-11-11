@@ -6,8 +6,8 @@ Works on a partial run.
    XTCAV beam numbers on the 35 inputs, trained on random subsets of the stage-1 rows and scored on rows it never saw
    (the rows on held-out injector points). This is a quick stand-in for the surrogate, not the surrogate.
 2. Whether stage 1 covers the measured E331 scans: the same regression (all rows) predicts the drive-witness spacing
-   at the 237 prior-state scan steps of the 12 E331 runs (inputs from data/s2e_efb4_E331_prior/manifest.json), compared
-   with Bmad's own spacing there (tracked on the old build, 40 CSR bins) and with the measured separations; per run,
+   at the 237 prior-state scan steps of the 12 E331 runs (inputs from data/s2e_efb5_E331_prior/manifest.json), compared
+   with Bmad's own spacing there (tracked separately in the same set-up) and with the measured separations; per run,
    the single L2 shift that brings the prediction onto the measured separations (the pilot's number, now with every
    other input at its prior value instead of the box centre)."""
 import glob
@@ -22,7 +22,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 
 XG = Path(__file__).resolve().parents[1]
 S = Path("/home/rwu4/photoinjector-rl/twobunch-s2e-rl/data/energyfb_stage1_2026-11-10")
-PRIOR = XG / "data" / "s2e_efb4_E331_prior"
+PRIOR = XG / "data" / "s2e_efb5_E331_prior"  # the 237 E331 prior-state steps tracked in the stage-1 set-up (11-11)
 PILOT = XG / "data" / "s2e_pilot_2026-11-10"
 OUT = XG / "results" / "stageG" / "stage1"
 INK, MUTED, FAINT, GRID, BLUE, ORANGE = "#22262E", "#6B7280", "#C9CDD4", "#ECEEF1", "#2a78d6", "#eb6834"
@@ -100,7 +100,7 @@ def main():
     px, ps = np.array(px), np.array(ps); ins = ((px >= lo) & (px <= hi)).all(1) & (np.abs(ps) < 400); pp = full.predict(px[ins]) - ps[ins]
     L.append(f"  same check on the {int(ins.sum())} pilot rows inside the stage-1 range (same Bmad build and set-up, other inputs at the box centre): rms difference "
              f"{np.sqrt(np.mean(pp ** 2)):.0f} um, median {np.median(pp):+.0f} um")
-    L.append("  so this quick regression is good to about 30 um (about 1 deg of L2), with a positive offset of 10-30 um where the spacing is small; the L2 shifts below carry that uncertainty")
+    L.append("  so this quick regression is good to about 30 um (about 1 deg of L2) and reads high where the spacing is small; the L2 shifts below carry that uncertainty")
     shifts = np.arange(-6.0, 3.01, 0.25); per_run = {}
     for run in sorted({r["run"] for r in score}):
         rr = [r for r in score if r["run"] == run]; m_ = np.array([r["sep_meas_um"] for r in rr])
@@ -130,8 +130,8 @@ def main():
     ax[1].set_xlabel("training rows"); ax[1].set_ylabel("relative error on unseen rows (%)")
     ax[1].set_title("Bunch lengths and emittances", loc="left", fontweight="bold", color=INK, fontsize=11)
     lim = (-120, 380)
-    ax[2].plot(lim, lim, color=FAINT, lw=1); ax[2].scatter(ps[ins], full.predict(px[ins]), s=10, color=BLUE, linewidths=0, label="pilot rows (same Bmad build)")
-    ax[2].scatter(bmad, pred, s=10, color=INK, linewidths=0, label="E331 prior-state steps (old build)"); ax[2].legend(frameon=False, fontsize=9, loc="upper left")
+    ax[2].plot(lim, lim, color=FAINT, lw=1); ax[2].scatter(ps[ins], full.predict(px[ins]), s=10, color=BLUE, linewidths=0, label="pilot rows")
+    ax[2].scatter(bmad, pred, s=10, color=INK, linewidths=0, label="E331 prior-state steps"); ax[2].legend(frameon=False, fontsize=9, loc="upper left")
     ax[2].set_xlim(lim); ax[2].set_ylim(lim); ax[2].set_aspect("equal"); ax[2].set_xlabel("spacing tracked by Bmad (µm)")
     ax[2].set_ylabel("predicted from stage-1 rows (µm)"); ax[2].set_title("Rows tracked separately", loc="left", fontweight="bold", color=INK, fontsize=11)
     fig.savefig(OUT / "stage1_evaluation.png", dpi=150, bbox_inches="tight", facecolor="white"); print(OUT / "stage1_evaluation.png")
