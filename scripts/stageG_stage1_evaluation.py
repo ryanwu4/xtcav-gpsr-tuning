@@ -121,17 +121,19 @@ def main():
     ax[0].set_xscale("log"); ax[0].set_xticks(sizes); ax[0].set_xticklabels([str(n) for n in sizes]); ax[0].minorticks_off(); ax[0].set_ylim(0, None)
     ax[0].yaxis.grid(True, color=GRID); ax[0].set_axisbelow(True); ax[0].set_xlabel("training rows"); ax[0].set_ylabel("error on unseen rows (µm rms)")
     ax[0].set_title("Spacing: error against rows", loc="left", fontweight="bold", color=INK, fontsize=11); ax[0].legend(frameon=False, fontsize=9)
-    for k, c, lab in (("sz_d", INK, "drive bunch length"), ("sz_w", MUTED, "witness bunch length"), ("ex_d", BLUE, "drive x emittance"), ("ex_w", ORANGE, "witness x emittance")):
+    for k, c, lab, dy in (("sz_d", INK, "drive bunch length", 7), ("sz_w", MUTED, "witness bunch length", -7), ("ex_d", BLUE, "drive x emittance", 7), ("ex_w", ORANGE, "witness x emittance", -7)):
         v = [100 * (np.exp(q[0]) - 1) for q in curve[k]]
-        ax[1].plot(sizes, v, color=c, lw=2, marker="o", ms=6); ax[1].annotate(" " + lab, (sizes[-1], v[-1]), color=INK, fontsize=9, va="center", annotation_clip=False)
+        ax[1].plot(sizes, v, color=c, lw=2, marker="o", ms=6)
+        ax[1].annotate(lab, (sizes[-1], v[-1]), xytext=(8, dy), textcoords="offset points", color=c, fontsize=9, va="center", annotation_clip=False)
     ax[1].set_xscale("log"); ax[1].set_xticks(sizes); ax[1].set_xticklabels([str(n) for n in sizes]); ax[1].minorticks_off(); ax[1].set_ylim(0, None)
     ax[1].set_xlim(sizes[0] * 0.9, sizes[-1] * 2.6); ax[1].yaxis.grid(True, color=GRID); ax[1].set_axisbelow(True)
     ax[1].set_xlabel("training rows"); ax[1].set_ylabel("relative error on unseen rows (%)")
     ax[1].set_title("Bunch lengths and emittances", loc="left", fontweight="bold", color=INK, fontsize=11)
     lim = (-120, 380)
-    ax[2].plot(lim, lim, color=FAINT, lw=1); ax[2].scatter(bmad, pred, s=10, color=INK, linewidths=0)
-    ax[2].set_xlim(lim); ax[2].set_ylim(lim); ax[2].set_aspect("equal"); ax[2].set_xlabel("Bmad spacing at the E331 prior-state steps (µm)")
-    ax[2].set_ylabel("predicted from stage-1 rows (µm)"); ax[2].set_title("Stage 1 against the measured-scan states", loc="left", fontweight="bold", color=INK, fontsize=11)
+    ax[2].plot(lim, lim, color=FAINT, lw=1); ax[2].scatter(ps[ins], full.predict(px[ins]), s=10, color=BLUE, linewidths=0, label="pilot rows (same Bmad build)")
+    ax[2].scatter(bmad, pred, s=10, color=INK, linewidths=0, label="E331 prior-state steps (old build)"); ax[2].legend(frameon=False, fontsize=9, loc="upper left")
+    ax[2].set_xlim(lim); ax[2].set_ylim(lim); ax[2].set_aspect("equal"); ax[2].set_xlabel("spacing tracked by Bmad (µm)")
+    ax[2].set_ylabel("predicted from stage-1 rows (µm)"); ax[2].set_title("Rows tracked separately", loc="left", fontweight="bold", color=INK, fontsize=11)
     fig.savefig(OUT / "stage1_evaluation.png", dpi=150, bbox_inches="tight", facecolor="white"); print(OUT / "stage1_evaluation.png")
 
 

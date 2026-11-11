@@ -9,7 +9,8 @@ stageG-energyfb's energy_feedback option.
 --mode none: the same rows without the feedback but with the extra treaty points (the validation's baseline).
 ISR fluctuations are off in cavity mode (track's radiation_fluctuations: the wakeless single-particle orbit Bmad
 sets the ISR maps up on ends 1.4 % high at BC20 and is lost at Q1EL); --isr-off does the same for the other modes
-(the check that ISR does not matter).
+(the check that ISR does not matter). --single-pass --csr-bins 320 = the stage-1 set-up (11-10), for runs on
+Bmad 20261023 (scripts/stageG_campaign_run_cleanenv.sh).
 """
 import argparse
 import json
@@ -34,6 +35,8 @@ def main():
     ap.add_argument("--workers", type=int, default=60)
     ap.add_argument("--idx", type=int, nargs="*", default=None, help="only these rows (validation)")
     ap.add_argument("--isr-off", action="store_true", help="ISR fluctuations off (always on in cavity mode)")
+    ap.add_argument("--single-pass", action="store_true", help="no split of the final pass at BEGBC20 (Bmad 20261023 runs)")
+    ap.add_argument("--csr-bins", type=int, default=None, help="CSR bin count (default: the lattice's 40)")
     a = ap.parse_args()
     src, dst = DATA / a.src, DATA / a.name
     if dst.exists():
@@ -50,6 +53,10 @@ def main():
         cfg["energy_feedback"] = a.mode
     if a.mode == "cavity" or a.isr_off:
         cfg["radiation_fluctuations"] = False
+    if a.single_pass:
+        cfg["energy_feedback_split"] = False
+    if a.csr_bins:
+        cfg["csr_n_bin"] = a.csr_bins
     dst.mkdir(parents=True)
     (dst / "config.yaml").write_text(f"# stageG_energyfb_make_probe.py: {a.src} rows of point {a.point}, "
                                      f"energy_feedback {a.mode}, ISR fluctuations {'off' if cfg.get('radiation_fluctuations') is False else 'on'}\n" + yaml.safe_dump(cfg, sort_keys=False))
