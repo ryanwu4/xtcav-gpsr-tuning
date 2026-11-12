@@ -7,8 +7,8 @@ clouds against the Bmad clouds of the same rows.
 
 Test sets: "holdout" = the 288 stage-1 rows on held-out injector points; "e331" = the 237 E331 prior-state scan
 steps tracked in the same set-up (data/s2e_efb5_E331_prior, table processed/efb5_E331_prior_mfff_P4096_2026-11-11).
-Rows need both bunches density-valid. Per quantity: spacing and energy difference as rms / median-absolute error
-and bias; bunch length, transverse sizes, normalized emittances and energy spread per bunch as the rms error of the
+Rows need both bunches density-valid. Per quantity: spacing, energy difference and the transverse position / angle
+offsets between the bunch centroids as rms / mean-absolute error and bias; bunch length, transverse sizes, normalized emittances and energy spread per bunch as the rms error of the
 log ratio, quoted as a relative error (exp(rms) - 1), with the median ratio as the bias; emittances both as the
 full rms value (norm_emit) and as the 90 % core (core_emit, our standard). Truth uses the table's
 4,096 particles per bunch, the surrogate N_SAMPLE sampled particles, both through twobunch_cnf.properties.
@@ -28,7 +28,8 @@ TB = Path("/home/rwu4/photoinjector-rl/twobunch-s2e-rl")
 D = "2026-11-11"
 TABLES = {"holdout": TB / f"processed/energyfb_stage1_mfff_P4096_{D}.h5", "e331": TB / f"processed/efb5_E331_prior_mfff_P4096_{D}.h5"}
 N_SAMPLE = 4096
-ABS = {"bunch_spacing": 1e6, "energy_difference": 1e-6}                      # -> um, MeV
+ABS = {"bunch_spacing": 1e6, "energy_difference": 1e-6,                      # -> um, MeV
+       "x_offset": 1e6, "xp_offset": 1e6, "y_offset": 1e6, "yp_offset": 1e6}   # drive minus witness centroid: um, urad
 REL = ["sigma_z", "sigma_x", "sigma_y", "norm_emit_x", "norm_emit_y", "core_emit_x", "core_emit_y", "energy_spread"]
 MC2 = 510998.95
 
@@ -57,6 +58,9 @@ def observables_with_core(drive, witness):
     out = {**{f"drive_{a}": b for a, b in per_bunch(drive).items()}, **{f"witness_{a}": b for a, b in per_bunch(witness).items()}, **inter_bunch(drive, witness)}
     for name, parts in (("drive", drive), ("witness", witness)):
         out[f"{name}_core_emit_x"], out[f"{name}_core_emit_y"] = core_emit(parts.double(), 0), core_emit(parts.double(), 1)
+    for a, nm in ((0, "x"), (1, "y")):                           # signed transverse offsets between the bunches (x is the streak axis)
+        out[f"{nm}_offset"] = drive[..., a].mean(1) - witness[..., a].mean(1)
+        out[f"{nm}p_offset"] = (drive[..., 3 + a] / drive[..., 5]).mean(1) - (witness[..., 3 + a] / witness[..., 5]).mean(1)
     return out
 
 
