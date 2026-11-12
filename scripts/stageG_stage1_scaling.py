@@ -110,7 +110,8 @@ def main():
     for axis in ax:
         axis.set_xscale("log"); axis.set_yscale("log"); axis.set_xlabel("training rows"); axis.set_xticks(n); axis.set_xticklabels([f"{int(v):,}" for v in n]); axis.minorticks_off()
         axis.set_xlim(n[0] * 0.85, n[-1] * 4.5); axis.yaxis.grid(True, color=GRID, which="both"); axis.set_axisbelow(True)
-        axis.yaxis.set_major_formatter(matplotlib.ticker.ScalarFormatter()); axis.yaxis.set_minor_formatter(matplotlib.ticker.ScalarFormatter())
+        lo_, hi_ = axis.get_ylim(); ticks = [v for v in (5, 7, 10, 15, 20, 30, 50, 70, 100, 150, 200, 300, 500, 700, 1000) if lo_ <= v <= hi_]
+        axis.set_yticks(ticks); axis.set_yticklabels([str(v) for v in ticks]); axis.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     fig.savefig(OUT / f"stage1_scaling{suf}.png", dpi=150, bbox_inches="tight", facecolor="white"); print(OUT / f"stage1_scaling{suf}.png")
 
 
