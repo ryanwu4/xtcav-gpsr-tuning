@@ -1,4 +1,5 @@
 #!/bin/bash
+# RETIRED 11-12 23:45: stopped before it launched anything; replaced by stageG_stage1_hpo_queue2.sh.
 # Recipe tests on the stage-1 rows, rounds 2 and 3 (Ryan 11-12: queue the next candidates, let the results of the
 # earlier trainings choose their settings). Round 1 = full_tw (centroid / covariance weights x4), full_lr3e4,
 # full_lr1e3 against the baseline "full"; ranking by scripts/stageG_stage1_hpo_pick.py (registry
