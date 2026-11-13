@@ -60,10 +60,14 @@ def observables(model, ds, rows, dev, pred, batch=32, n=4096):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--trees", action="store_true")
+    ap.add_argument("--only", nargs="*", default=None, help="substrings of the model names to score (default: all)")
+    ap.add_argument("--out", default="transverse_history")
     a = ap.parse_args()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     L, res = [], {}
     for name, ckpt, table, roles, plane in MODELS:
+        if a.only and not any(o in name for o in a.only):
+            continue
         if not (TB / ckpt).exists():
             L.append(f"== {name}: not finished"); continue
         model = load_flow(str(TB / ckpt), map_location=dev).to(dev).eval()
@@ -88,7 +92,7 @@ def main():
         for sname, rows in sets.items():
             if len(rows) == 0: continue
             p, t = observables(model, ds, rows, dev, pred=True), observables(model, ds, rows, dev, pred=False)
-            L.append(f"  -- {sname} rows ({len(rows)}): error | no-skill error | skill" + (" | trees" if trees else ""))
+            L.append(f"  -- {sname} rows ({len(rows)}): error | no-skill error | skill | rank correlation with Bmad" + (" | trees" if trees else ""))
             res[name]["sets"][sname] = {"n": int(len(rows))}
             for label, key, unit, rel in QUANT:
                 if rel:
@@ -97,8 +101,10 @@ def main():
                 else:
                     e = unit * (p[key] - t[key]); base = unit * (t[key] - np.median(t_tr[key])); f = lambda v: f"{v:7.1f}"
                 rms, b = float(np.sqrt(np.mean(e**2))), float(np.sqrt(np.mean(base**2))); skill = 1 - (rms / b) ** 2
-                line = f"     {label:32s} {f(rms)} | {f(b)} | {skill:+.2f}"
-                rec = {"rms": rms, "no_skill": b, "skill": skill, "relative": rel}
+                from scipy.stats import spearmanr
+                rk = float(spearmanr(p[key], t[key]).statistic)
+                line = f"     {label:32s} {f(rms)} | {f(b)} | {skill:+.2f} | {rk:+.2f}"
+                rec = {"rms": rms, "no_skill": b, "skill": skill, "relative": rel, "spearman": rk}
                 if key in trees:
                     yt = np.log(np.abs(t[key])) if rel else unit * t[key]
                     tr_rms = float(np.sqrt(np.mean((trees[key].predict(ds.knobs.numpy()[rows]) - yt) ** 2))); rec["trees"] = tr_rms
@@ -106,7 +112,7 @@ def main():
                 L.append(line); res[name]["sets"][sname][key] = rec
         del model, dm, ds
         torch.cuda.empty_cache()
-        (OUT / "transverse_history.txt").write_text("\n".join(L) + "\n"); (OUT / "transverse_history.json").write_text(json.dumps(res, indent=1))
+        (OUT / f"{a.out}.txt").write_text("\n".join(L) + "\n"); (OUT / f"{a.out}.json").write_text(json.dumps(res, indent=1))
     print("\n".join(L))
 
 

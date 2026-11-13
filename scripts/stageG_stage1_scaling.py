@@ -75,6 +75,18 @@ def main():
             line += (f" | exponent {r['exponent']:.2f} (last doubling {r['last_doubling_exponent']:.2f}) | x4 rows -> {r['x4']:.1f}, x10 -> {r['x10']:.1f} {unit}"
                      f" | {target:g} {unit} at " + (f"{need:,.0f} rows" if need and need < 1e8 else "no reachable size"))
         L.append(line)
+    RANK = [("spacing", "bunch_spacing"), ("x offset between bunches", "x_offset"), ("x angle offset", "xp_offset"), ("y offset between bunches", "y_offset"),
+            ("drive bunch length", "drive_sigma_z"), ("witness bunch length", "witness_sigma_z"), ("drive x size", "drive_sigma_x"), ("witness x size", "witness_sigma_x"),
+            ("drive y size", "drive_sigma_y"), ("witness y size", "witness_sigma_y"), ("drive x core emittance", "drive_core_emit_x"), ("witness x core emittance", "witness_core_emit_x")]
+    if "spearman" in S[tags[0]]["sets"]["holdout"]["bunch_spacing"]:
+        L.append(f"Ranking (beams compared at {S[tags[0]].get('plane', 'MFFF')}): rank correlation of prediction and Bmad over the held-out rows | share of row pairs ordered as Bmad orders them"
+                 " | on the E331 steps, the median rank correlation along each L2 scan")
+        res["ranking"] = {}
+        for label, key in RANK:
+            sp = [S[t]["sets"]["holdout"][key]["spearman"] for t in tags]; po = [S[t]["sets"]["holdout"][key]["pair_order"] for t in tags]
+            sc = [S[t]["sets"]["e331"][key]["scan_spearman"] for t in tags]
+            res["ranking"][label] = {"spearman": sp, "pair_order": po, "scan_spearman_e331": sc}
+            L.append(f"  {label:26s} " + " / ".join(f"{v:.2f}" for v in sp) + " | " + " / ".join(f"{100 * v:.0f} %" for v in po) + " | " + " / ".join(f"{v:.2f}" for v in sc))
     if I:
         ti = [t for t in tags if t in I]; ni = np.array([S[t]["n_train_rows"] for t in ti], float)
         y = np.array([I[t]["tv_sur_bmad"] for t in ti]); n_keep, n = n, ni; r = law(y, 0.3); n = n_keep
@@ -86,6 +98,7 @@ def main():
         L.append("  image x rms, surrogate / Bmad (whole, witness band, drive band): " + " ; ".join(
             f"{I[t]['xrms_sur_over_bmad']:.2f}, {I[t]['band_xrms_sur_over_bmad'][0]:.2f}, {I[t]['band_xrms_sur_over_bmad'][1]:.2f}" for t in ti)
             + " | separation error rms um: " + " / ".join(f"{I[t]['sep_err_um_rms']:.0f}" for t in ti))
+    L[0] += f"; beams compared at {S[tags[0]].get('plane', 'MFFF')}"
     (OUT / f"scaling{suf}.txt").write_text("\n".join(L) + "\n"); (OUT / f"scaling{suf}.json").write_text(json.dumps(res, indent=1)); print("\n".join(L))
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "axes.edgecolor": FAINT, "xtick.color": MUTED, "ytick.color": MUTED,
