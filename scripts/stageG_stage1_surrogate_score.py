@@ -8,6 +8,7 @@ default (Ryan 11-12): the model's MFFF samples and Bmad's MFFF clouds both go th
 
 Test sets: "holdout" = the 288 stage-1 rows on held-out injector points; "e331" = the 237 E331 prior-state scan
 steps tracked in the same set-up (data/s2e_efb5_E331_prior, table processed/efb5_E331_prior_mfff_P4096_2026-11-11).
+"holdout_2a" (and later batches, BATCH_SETS) = the rows on a broader-generation batch's held-out new injector points.
 Rows need both bunches density-valid. Per quantity:
   size of the error   spacing, energy difference and the transverse position / angle offsets between the bunch
                       centroids as rms / mean-absolute error and bias; bunch length, transverse sizes, emittances
@@ -41,6 +42,12 @@ XG = Path(__file__).resolve().parents[1]
 TB = Path("/home/rwu4/photoinjector-rl/twobunch-s2e-rl")
 D = "2026-11-11"
 TABLES = {"holdout": TB / f"processed/energyfb_stage1_mfff_P4096_{D}.h5", "e331": TB / f"processed/efb5_E331_prior_mfff_P4096_{D}.h5"}
+# Further test sets (Ryan 11-13): the held-out injector points of each broader-generation batch, scored separately
+# (rows on the batch's held-out new injector points; their golden-injector partner rows left out). name -> (merged
+# table, campaign); a set is used once its table's _roles.json exists (written last when a table is built).
+BATCH_SETS = {"holdout_2a": (TB / "processed/energyfb_stage1_2a_mfff_P4096_2026-11-13.h5", "energyfb_stage2a_2026-11-12"),
+              "holdout_2b": (TB / "processed/energyfb_stage1_2ab_mfff_P4096_2026-11-14.h5", "energyfb_stage2b_2026-11-12"),
+              "holdout_2c": (TB / "processed/energyfb_stage1_2abc_mfff_P4096_2026-11-14.h5", "energyfb_stage2c_2026-11-12")}
 N_SAMPLE = 4096
 _SEG = {}
 
@@ -99,11 +106,13 @@ def observables_with_core(drive, witness):
 
 
 @torch.no_grad()
-def score(model, table, rows_mask, dev, plane="XTCAVF", runs=None, batch=32):
+def score(model, table, rows_mask, dev, plane="XTCAVF", runs=None, batch=32, campaign=None):
     ds = TwoBunchFlowDataset(str(table), scaler={k: getattr(model, k).detach().cpu().tolist() for k in SCALER_KEYS})
     with h5py.File(table) as h:
         hold = h["holdout"][...].astype(bool)
-    use = np.flatnonzero((hold if rows_mask == "holdout" else np.ones(len(ds), bool)) & ds.drive_density.numpy() & ds.witness_density.numpy())
+        if campaign is not None:
+            hold &= (h["campaign"][...] == str(h.attrs["campaigns"]).split(",").index(campaign)) & ~h["injector_golden"][...].astype(bool)
+    use = np.flatnonzero((hold if rows_mask.startswith("holdout") else np.ones(len(ds), bool)) & ds.drive_density.numpy() & ds.witness_density.numpy())
     sc = {0: (model.drive_mean, model.drive_std), 1: (model.witness_mean, model.witness_std)}
     pred, true = {}, {}
     g = torch.Generator(device=dev).manual_seed(0)
@@ -160,6 +169,9 @@ def main():
     runs = {"holdout": None, "e331": {r["idx"]: r["run"] for r in probe["rows"]}}
     res = {"tag": a.tag, "ckpt": str(ckpt), "n_train_rows": sum(v == "train" for v in roles.values()), "n_sample": N_SAMPLE, "plane": a.plane,
            "sets": {name: score(model, t, name, dev, a.plane, runs[name]) for name, t in TABLES.items()}}
+    for name, (t, camp) in BATCH_SETS.items():
+        if Path(str(t)[:-3] + "_roles.json").exists():
+            res["sets"][name] = score(model, t, name, dev, a.plane, campaign=camp)
     out = XG / "results" / "stageG" / "stage1" / "surrogate"; out.mkdir(parents=True, exist_ok=True)
     (out / f"{a.out_tag or a.tag}.json").write_text(json.dumps(res, indent=1))
     for name, s in res["sets"].items():
