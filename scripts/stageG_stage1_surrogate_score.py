@@ -106,13 +106,15 @@ def observables_with_core(drive, witness):
 
 
 @torch.no_grad()
-def score(model, table, rows_mask, dev, plane="XTCAVF", runs=None, batch=32, campaign=None):
+def score(model, table, rows_mask, dev, plane="XTCAVF", runs=None, batch=32, campaign=None, rows=None):
     ds = TwoBunchFlowDataset(str(table), scaler={k: getattr(model, k).detach().cpu().tolist() for k in SCALER_KEYS})
     with h5py.File(table) as h:
         hold = h["holdout"][...].astype(bool)
         if campaign is not None:
             hold &= (h["campaign"][...] == str(h.attrs["campaigns"]).split(",").index(campaign)) & ~h["injector_golden"][...].astype(bool)
     use = np.flatnonzero((hold if rows_mask.startswith("holdout") else np.ones(len(ds), bool)) & ds.drive_density.numpy() & ds.witness_density.numpy())
+    if rows is not None:                                       # explicit row indices (e.g. one probe of a merged probe table)
+        use = np.intersect1d(use, rows)
     sc = {0: (model.drive_mean, model.drive_std), 1: (model.witness_mean, model.witness_std)}
     pred, true = {}, {}
     g = torch.Generator(device=dev).manual_seed(0)
