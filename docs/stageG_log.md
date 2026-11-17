@@ -795,3 +795,9 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Reading: the new model is better on every held-out quantity, by far the most in the transverse plane (the old model had no skill on the y plane and the core emittances at XTCAVF), with half the training rows. Only the image-level separation error is not better (25 vs 21 um). Still weak in the new model: the y sizes and the drive y core emittance on the E331 steps (rank 0.6-0.8 over a small spread). Caveat: two different simulations (frame, Bmad build, input ranges: the new mover box is wider), so this says how well each model emulates its own Bmad, not which is closer to the machine.
 - Speed of the two runs after 6 epochs each: ~2.2 min per epoch for both.
 
+## 11-16 18:52 check of the two training tests (Ryan: how are the runs going)
+
+- Both at epoch 139 after 6.4 h: 2.8 min per epoch (2.2-2.5 in the first half hour), so the width-256 run ends ~07:00 Tue 11-17 and the twice-the-steps run ~01:45 Wed 11-18. No failures; memory 56 GB.
+- Snapshots on stage 1's held-out rows at XTCAVF, width 256 | width 128 (with2abc_tw512) at the same epoch 119 of 402: spacing 12.6 | 12.1 um, x offset 482 | 492 um, x sizes 26 / 23 | 28 / 27 %, y sizes 32 / 35 | 33 / 39 %, core emittance x 61 / 53 | 65 / 60 %, y 55 / 47 | 67 / 55 %. The wide run learned the drive x size in the same window (81 % at epoch 79, 26 % at 119). A small lead on sizes and core emittances at 30 % of the run; not a verdict.
+- Twice-the-steps run at epoch 79 of 804: as the 402-epoch run at the same step count (drive x size not yet learned, 155 %), as expected this early.
+
