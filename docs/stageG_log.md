@@ -801,3 +801,15 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Snapshots on stage 1's held-out rows at XTCAVF, width 256 | width 128 (with2abc_tw512) at the same epoch 119 of 402: spacing 12.6 | 12.1 um, x offset 482 | 492 um, x sizes 26 / 23 | 28 / 27 %, y sizes 32 / 35 | 33 / 39 %, core emittance x 61 / 53 | 65 / 60 %, y 55 / 47 | 67 / 55 %. The wide run learned the drive x size in the same window (81 % at epoch 79, 26 % at 119). A small lead on sizes and core emittances at 30 % of the run; not a verdict.
 - Twice-the-steps run at epoch 79 of 804: as the 402-epoch run at the same step count (drive x size not yet learned, 155 %), as expected this early.
 
+## 11-17 09:03 width-256 run finished and scored; twice-the-steps run at epoch 508 of 804
+
+- with2abc_tw512_wide ended 11-17 05:31 (402 epochs, 17.1 h), scored 05:41 (final averaged weights and best-validation checkpoint, image error). GPU 1 is free; GPU 0 only again.
+- Width 256 | width 128 (with2abc_tw512), final averaged weights at XTCAVF:
+  - All 1,454 held-out rows (scripts/stageG_stage2_convergence.py): spacing 5.9 | 5.4 um; x offset 284 | 272 um; y offset 66 | 72 um; bunch lengths 6.9 / 8.1 | 7.9 / 9.0 %; x sizes 13.2 / 15.7 | 14.3 / 17.7 %; y sizes 14.7 / 16.4 | 18.1 / 18.6 %; core emittance x 40.3 / 36.0 | 39.2 / 37.5 %, y 42.5 / 36.4 | 42.8 / 37.8 %.
+  - 1,200 training rows: spacing 3.1 | 3.5 um; x offset 124 | 150 um; y offset 33 | 48 um; x sizes 9.7 / 10.9 | 10.7 / 13.2 %; y sizes 13.4 / 14.8 | 16.0 / 16.8 %; core emittance x 36.8 / 35.6 | 36.9 / 37.5 %, y 40.7 / 34.4 | 44.9 / 37.8 % (floor 4-6 %).
+  - Stage 1's held-out rows: spacing 5.1 | 4.8 um, x offset 303 | 251 um, y offset 72 | 84 um, sizes 14-17 | 15-19 %, core emittances 34-42 | 35-41 %, mean rank correlation 0.965 | 0.960. New injector points (2a / 2b / 2c): same picture (mean rank 0.955-0.964 | 0.953-0.959).
+  - E331 steps: spacing 2.3 | 2.5 um, x offset 136 | 184 um, y offset 50 | 22 um, x sizes 12 / 10 | 14 / 13 %, drive y size 11 % (rank 0.54) | 7 % (0.66), witness y size 5 | 13 %, drive y core emittance 63 % (0.54) | 47 % (0.63). Image error against Bmad 0.452 | 0.451; separation error 32 | 25 um.
+  - Best-validation checkpoint (epoch 247) is worse than the final averaged weights on nearly everything, as for the other runs.
+- Reading: twice the width buys ~1-3 points on the sizes (mostly y) and 10-30 % lower centroid errors on the training rows, nothing on the core emittances (still 34-41 % on its own training rows) and nothing on the image error; spacing and x offset on held-out rows are not better. So capacity is not what limits the core emittances, and the wide model is not a clear winner over width 128.
+- Twice-the-steps run: epoch 508 of 804, ~2.0 min per epoch since the wide run ended, end ~19:00 today. Snapshot at epoch 479 (60 %) on stage 1's held-out rows: spacing 5.1 um, x offset 287 um, sizes 16-21 %, core emittances 38-41 %, i.e. about where the 402-epoch run ended, with 40 % of the run and the low-learning-rate part still to come. No verdict yet.
+
