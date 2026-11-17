@@ -813,3 +813,10 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - Reading: twice the width buys ~1-3 points on the sizes (mostly y) and 10-30 % lower centroid errors on the training rows, nothing on the core emittances (still 34-41 % on its own training rows) and nothing on the image error; spacing and x offset on held-out rows are not better. So capacity is not what limits the core emittances, and the wide model is not a clear winner over width 128.
 - Twice-the-steps run: epoch 508 of 804, ~2.0 min per epoch since the wide run ended, end ~19:00 today. Snapshot at epoch 479 (60 %) on stage 1's held-out rows: spacing 5.1 um, x offset 287 um, sizes 16-21 %, core emittances 38-41 %, i.e. about where the 402-epoch run ended, with 40 % of the run and the low-learning-rate part still to come. No verdict yet.
 
+## 11-17 15:24 twice-the-steps run at epoch 698 of 804
+
+- 2.0 min per epoch, end ~19:00 today, then ~10 min of scoring. No failures; GPU 1 idle.
+- Snapshots on stage 1's held-out rows at XTCAVF, epoch 559 | 639 | the 402-epoch model's final weights: spacing 5.0 | 4.7 | 4.8 um; x offset 229 | 226 | 251 um; y offset 61 | 58 | 84 um; x sizes 14 / 15 | 13 / 15 | 15 / 16 %; y sizes 18 / 17 | 17 / 16 | 19 / 16 %; core emittance x 39 / 35 | 36 / 33 | 40 / 35 %, y 38 / 38 | 36 / 36 | 41 / 39 %. New injector points of batch c at epoch 639: x offset 235 (278) um, core emittances 32-37 (35-43) %.
+- E331 steps at epoch 639 | 402-epoch final: spacing 2.5 | 2.5 um, x offset 169 | 184 um, y offset 9 | 22 um, x sizes 11 / 11 | 14 / 13 %, drive core emittance x 25 | 32 %, y 25 | 47 %; drive y size 24 | 7 % (worse at this snapshot; snapshots are raw weights and the y sizes on these steps have jumped between snapshots before).
+- Reading so far: at 80 % of the run the longer training is already ahead of the 402-epoch model on offsets and core emittances, with the low-learning-rate fifth still to come. Verdict after the final averaged weights and the image error.
+
