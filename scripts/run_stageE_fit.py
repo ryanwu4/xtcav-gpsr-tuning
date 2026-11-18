@@ -81,8 +81,12 @@ S20 = {
 MFFF_NEW = ("S1ER_dkG", "S2ER_dkG", "S3ER_dkG", "Q19851kG", "Q19871kG")
 # Energy-feedback frame (35-input bundles, 11-17): the linac energy-gain offsets are gone (the feedback holds the beam at
 # the design energies); the feedback's setpoint offsets at BC14 / BC20 take the place of L2EnergyOffset / L3EnergyOffset,
-# with the same prior widths (8 / 11 MeV; assumption mine, like for like with the old-frame fits).
-EFB_SIGMA = {"BC14EnergyOffset": 8.0e6, "BC20EnergyOffset": 11.0e6}
+# as inputs. Widths (Ryan 11-18): 0.1 % of the setpoint each = 4.5 / 10 MeV. They are errors of the feedback's targets,
+# not RF amplitude errors: the BC14 dispersive BPM (LI14 801) holds its per-run medians within 0.08 %; BC20 has no BPM
+# in the DAQ and takes the same relative width. The first two new-frame fits (E331_H_long_vb10 / _sub05, 11-17) used
+# the old L2 / L3 energy-offset widths (EFB_SIGMA_1117; configure_from_fit restores them for fit JSONs without the key).
+EFB_SIGMA = {"BC14EnergyOffset": 4.5e6, "BC20EnergyOffset": 10.0e6}
+EFB_SIGMA_1117 = {"BC14EnergyOffset": 8.0e6, "BC20EnergyOffset": 11.0e6}
 
 
 def is_mfff(norm):
@@ -98,6 +102,10 @@ L1_SESSION_MU = {}                # --l1-session SESSION MU SIGMA (default: E331
 L2_SESSION = {}                   # --l2-session SESSION MU SIGMA
 VEFF_SIGMA = {}                   # --veff-sigma SESSION SIGMA (fractional TCAV voltage = streak calibration)
 VEFF_BOUND = {}                   # --veff-bound SESSION B: hard |fraction| <= B (Ryan 11-04, after the -40 % pull)
+GAIN_SIGMA = {}                   # --gain-sigma SESSION SIGMA: scan gain prior N(1, SIGMA) (ForwardModel default 0.25)
+HARD_SIGMA = {}                   # --hard-sigma SESSION N (Ryan 11-18): hard limits at N prior sigma on the scan gains, the
+#                                   L1 / L2 session offsets and the energy-feedback setpoints. Every Gaussian prior is
+#                                   weighted by lambda_reach (1e-4), so without a limit these widths barely bind.
 FREEZE_RUN_L2 = set()             # --freeze-run-l2 SESSION: per-run L2 shifts fixed at 0, scan gains at 1 (Ryan 11-05)
 FREEZE_KNOBS = set()              # --freeze-knobs K ...: held at the session base row (inputs a bundle never saw vary)
 # E331 treatment after the 11-03 audit (Ryan 11-03; docs/stageE_log.md 15:50):
@@ -335,6 +343,18 @@ def center_bounds(s, base):
     return s
 
 
+def hard_bounds(s, n_sigma, names):
+    """Tanh bounds of the inputs `names` narrowed to n_sigma prior sigma about the base row (never beyond the box)."""
+    lo, hi = s.bound_lo.clone(), s.bound_hi.clone()
+    for k in names:
+        if k in s.fit_knobs:
+            j = s.fit_knobs.index(k)
+            b = n_sigma * float(s.sigma_norm[j])
+            lo[j], hi[j] = min(float(lo[j]), b), min(float(hi[j]), b)
+    s.bound_lo, s.bound_hi = lo, hi
+    return s
+
+
 def session_model(model, sname, runs, cfg_d2, mode, device, seed):
     cfg, setup, _ = get_setup(model, device)
     cfg = {**cfg, "n_particles": N_PARTICLES}
@@ -345,6 +365,8 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
     if is_mfff(s_setup.norm):          # Stage G: per-session S20 prior widths
         cfg_s = {**cfg_d2, "sigma_phys": {**cfg_d2["sigma_phys"], **{k: sg for k, (_, sg) in S20[sname]["cnf"].items()}}}
     s = center_bounds(subset_setup(s_setup, names, cfg_s), base)
+    if sname in HARD_SIGMA:
+        s = hard_bounds(s, HARD_SIGMA[sname], EFB_SIGMA)
     m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                      fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
                      scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
@@ -365,6 +387,10 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
         m.attach_l2_session(*L2_SESSION[sname])
     if sname in VEFF_BOUND:
         m.veff_bound = VEFF_BOUND[sname]
+    if sname in GAIN_SIGMA:
+        m.l2_gain_sigma = GAIN_SIGMA[sname]
+    if sname in HARD_SIGMA:
+        m.l2_gain_bound, m.session_bound = HARD_SIGMA[sname] * m.l2_gain_sigma, HARD_SIGMA[sname]
     if sname in FREEZE_RUN_L2:
         m.l2_shift_deg.requires_grad_(False)
         m.l2_gain_m1.requires_grad_(False)
@@ -561,9 +587,9 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         l_cal = sum(_nuisance_prior(m, 0.0, NU_Y_SIGMA.get(m.session, cfg.get("nu_y_prior_sigma")), None, None,
                                     cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
                                     D3.L1_SIGMA_DEG, latent=False) for k, m in enumerate(models))
-        l_sess = sum((((m.l1_session_deg - m.l1_session_mu) / m.l1_session_sigma) ** 2) for m in models
+        l_sess = sum((((m.l1_session() - m.l1_session_mu) / m.l1_session_sigma) ** 2) for m in models
                      if getattr(m, "l1_session_deg", None) is not None)
-        l_sess = l_sess + sum((((m.l2_session_deg - m.l2_session_mu) / m.l2_session_sigma) ** 2) for m in models
+        l_sess = l_sess + sum((((m.l2_session() - m.l2_session_mu) / m.l2_session_sigma) ** 2) for m in models
                               if getattr(m, "l2_session_deg", None) is not None)
         l_sess = l_sess + sum(((m.veff_fraction() / VEFF_SIGMA[m.session]) ** 2) for m in models if m.session in VEFF_SIGMA)
         l_ff = sum(m.ff_chi2() for m in models)                    # Stage G: FF segment settings (0 otherwise)
@@ -619,6 +645,9 @@ def configure_from_fit(d):
     SESSIONS["E300"] = lambda: e300_runs(tags, win)
     sp = d.get("session_priors", {})
     L2_SESSION.clear(), L1_SESSION_MU.clear(), VEFF_SIGMA.clear(), VEFF_BOUND.clear(), FREEZE_RUN_L2.clear()
+    GAIN_SIGMA.clear(), GAIN_SIGMA.update(sp.get("gain_sigma", {}))
+    HARD_SIGMA.clear(), HARD_SIGMA.update(sp.get("hard_sigma", {}))
+    EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
     L1_EPISODES.clear(), L1_EPISODES.update(sp.get("l1_episodes", {}))
     L2_SESSION.update({k: tuple(v) for k, v in sp.get("l2", {}).items()})
     if "l1" in sp:
@@ -643,10 +672,10 @@ def load_state(models, st):
 def summary(models, runs_of, metas):
     out = {}
     for m, runs, meta in zip(models, runs_of, metas):
-        g = (1.0 + m.l2_gain_m1.detach()).cpu().reshape(-1).tolist()
+        g = (1.0 + m.l2_gain_minus1().detach()).cpu().reshape(-1).tolist()
         g = g * len(runs) if len(g) == 1 else g
-        l1s = float(m.l1_session_deg) if getattr(m, "l1_session_deg", None) is not None else 0.0
-        l2s = float(m.l2_session_deg) if getattr(m, "l2_session_deg", None) is not None else 0.0
+        l1s = float(m.l1_session()) if getattr(m, "l1_session_deg", None) is not None else 0.0
+        l2s = float(m.l2_session()) if getattr(m, "l2_session_deg", None) is not None else 0.0
         l1r = m.l1_run_shift_deg().detach().cpu()
         epi = getattr(m, "l1_ep_idx", None)
         for j, r in enumerate(runs):
@@ -739,6 +768,11 @@ def main():
                     help="fix the session's per-run L2 shifts at 0 and scan gains at 1 (session offsets still fitted)")
     ap.add_argument("--freeze-knobs", nargs="+", default=[], metavar="KNOB",
                     help="hold these knobs at the session base row (e.g. inputs constant in a bundle's training data)")
+    ap.add_argument("--gain-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
+                    help="scan gain prior N(1, SIGMA) for the session's runs (default 0.25)")
+    ap.add_argument("--hard-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "N"),
+                    help="hard limits at N prior sigma on the session's scan gains, L1 / L2 session offsets and the "
+                         "energy-feedback setpoints")
     ap.add_argument("--e331-targets", default=None, metavar="DIR",
                     help="known-answer E331 targets <DIR>/<run>.npz (repo-relative; stageG_truth_targets.py)")
     ap.add_argument("--subspace", nargs=2, default=None, metavar=("FILE", "WEIGHT"),
@@ -754,6 +788,10 @@ def main():
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
     for sn, mu, sg in args.l2_session:
         L2_SESSION[sn] = (float(mu), float(sg))
+    for sn, sg in args.gain_sigma:
+        GAIN_SIGMA[sn] = float(sg)
+    for sn, n in args.hard_sigma:
+        HARD_SIGMA[sn] = float(n)
     for sn, mu, sg in args.l1_session:
         L1_SESSION_MU[sn], L1_SESSION_SIGMA[sn] = float(mu), float(sg)
     for sn in args.l1_episodes:
@@ -782,6 +820,7 @@ def main():
            "lambda_reach": LAMBDA_REACH, "model2": MODEL2,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
+                              "gain_sigma": GAIN_SIGMA, "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},

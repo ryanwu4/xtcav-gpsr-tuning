@@ -537,6 +537,8 @@ class ForwardModel(torch.nn.Module):
             torch.zeros(shift_shape, dtype=torch.float64), requires_grad=l1ref_nuisance)
         # L2 scan gain (g - 1), fitted only when the scan offsets are given
         self.l2_gain_sigma = float(l2_gain_sigma)
+        self.l2_gain_bound = None   # hard bound on |gain - 1| (l2_gain_m1 is then the tanh argument, as for veff)
+        self.session_bound = None   # hard bound on the session offsets, in prior sigma about the prior mean
         if scan_deg is not None:
             self.register_buffer("scan_deg", torch.as_tensor(scan_deg, dtype=torch.float64,
                                                              device=setup.device))
@@ -683,6 +685,26 @@ class ForwardModel(torch.nn.Module):
         """Fractional TCAV voltage offset: veff_frac, or veff_bound * tanh(veff_frac) when a hard bound is set."""
         return self.veff_frac if self.veff_bound is None else self.veff_bound * torch.tanh(self.veff_frac)
 
+    def l2_gain_minus1(self) -> torch.Tensor:
+        """Scan gain - 1: l2_gain_m1, or b * tanh(l2_gain_m1 / b) when the hard bound b = l2_gain_bound is set."""
+        b = self.l2_gain_bound
+        return self.l2_gain_m1 if b is None else b * torch.tanh(self.l2_gain_m1 / b)
+
+    def _session_offset(self, raw: torch.Tensor, mu: float, sigma: float) -> torch.Tensor:
+        """A session offset: the parameter itself, or held within mu +- session_bound * sigma (tanh about mu)."""
+        if self.session_bound is None:
+            return raw
+        b = self.session_bound * sigma
+        return mu + b * torch.tanh((raw - mu) / b)
+
+    def l1_session(self) -> torch.Tensor | None:
+        raw = getattr(self, "l1_session_deg", None)
+        return None if raw is None else self._session_offset(raw, self.l1_session_mu, self.l1_session_sigma)
+
+    def l2_session(self) -> torch.Tensor | None:
+        raw = getattr(self, "l2_session_deg", None)
+        return None if raw is None else self._session_offset(raw, self.l2_session_mu, self.l2_session_sigma)
+
     def attach_l1_session(self, sigma_deg: float, mu_deg: float = 0.0) -> None:
         """Stage E: one fitted L1 offset [deg] common to all rows (a session's L1 readback offset), on
         top of the per-run shifts; prior N(mu, sigma) (the caller adds the prior), started at mu."""
@@ -768,7 +790,7 @@ class ForwardModel(torch.nn.Module):
         assert self.run_idx is None or k.shape[0] == self.run_idx.shape[0]
         d = self.delta_norm.to(torch.float32)
         k[:, self.s.knob_index] = (k[:, self.s.knob_index] + d).clamp(0.0, 1.0)
-        l2_sess = getattr(self, "l2_session_deg", None)
+        l2_sess = self.l2_session()
         if self.l2_shift_deg.requires_grad or bool((self.l2_shift_deg != 0.0).any()) or l2_sess is not None:
             l2 = self._per_row(self.l2_shift_deg)
             if l2_sess is not None:
@@ -779,12 +801,12 @@ class ForwardModel(torch.nn.Module):
                 or bool((self.l1_shift_deg != 0.0).any())):
             l1 = self._per_row(self.l1_run_shift_deg())
             if getattr(self, "l1_session_deg", None) is not None:
-                l1 = l1 + self.l1_session_deg
+                l1 = l1 + self.l1_session()
             k[:, self._l1_col] = (k[:, self._l1_col]
                                   + (l1 / self._l1_span_deg).to(torch.float32)).clamp(0.0, 1.0)
         if self.scan_deg is not None:
             k[:, self._l2_col] = (k[:, self._l2_col]
-                                  + (self._per_row(self.l2_gain_m1) * self.scan_deg / self._l2_span_deg
+                                  + (self._per_row(self.l2_gain_minus1()) * self.scan_deg / self._l2_span_deg
                                      ).to(torch.float32)).clamp(0.0, 1.0)
         return k
 
@@ -1137,8 +1159,8 @@ def _stage_d2_state(model) -> dict:
         blur = model.blur_sigma_px().cpu().numpy()
     l1 = model.l1_shift_deg.detach()
     return {"l1_shift_deg": float(l1) if l1.dim() == 0 else l1.cpu().tolist(),
-            "l2_gain": (1.0 + float(model.l2_gain_m1) if model.l2_gain_m1.dim() == 0
-                        else (1.0 + model.l2_gain_m1.detach()).cpu().tolist()),
+            "l2_gain": (1.0 + float(model.l2_gain_minus1()) if model.l2_gain_m1.dim() == 0
+                        else (1.0 + model.l2_gain_minus1().detach()).cpu().tolist()),
             "blur_px": ({"streak_energy": float(blur[0, 0]), "streak_time": float(blur[0, 1]),
                          "off_energy": float(blur[1, 0]), "off_x": float(blur[1, 1])}
                         if model.fit_blur else None),
@@ -1174,7 +1196,7 @@ def _nuisance_prior(model, l2ref_sigma_deg=0.3, nu_y_sigma_ln=None,
         if hasattr(model, "l1_episode_chi2"):      # Stage G episode L1 (0 without it)
             l = l + model.l1_episode_chi2()
         if model.l2_gain_m1.requires_grad:
-            l = l + ((model.l2_gain_m1 / model.l2_gain_sigma) ** 2).sum()
+            l = l + ((model.l2_gain_minus1() / model.l2_gain_sigma) ** 2).sum()
         # beam latent (Stage D2): the model's own p(s|knobs), same χ² units
         l = l + model.latent_chi2()
     if nu_y_sigma_ln is not None:
