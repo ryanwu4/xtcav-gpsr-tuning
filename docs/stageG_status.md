@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-18 03:03
+Last updated: 11-18 03:06
 
 **11-14 03:21 stop (and the 11-13 07:13 one): the box ran out of memory**, not a logout: the generation's workers grew by ~60-90 MB per tracked row until 120 of them filled the 503 GB near the end of each batch, and the kernel / systemd-oomd killed every job of the account. Fixed 11-14 20:22: one task per worker process (twobunch-s2e-rl stageG-energyfb cbc1e33); generation and trainings now run in separate systemd scopes, the generation capped at 350 GB (log 11-14 20:16).
 
