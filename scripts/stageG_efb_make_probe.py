@@ -32,6 +32,7 @@ def main():
     ap.add_argument("--name", required=True)
     ap.add_argument("--point", nargs=3, action="append", required=True, metavar=("TAG", "FIT_JSON", "STATE"))
     ap.add_argument("--workers", type=int, default=60)
+    ap.add_argument("--every", type=int, default=1, help="every N-th window step of each run (default: all 237)")
     ap.add_argument("--dry-run", action="store_true", help="print the first row and the counts, write nothing")
     a = ap.parse_args()
     out = REPO / "data" / a.name
@@ -45,7 +46,11 @@ def main():
     for tag, fit_json, state in a.point:
         assert state in ("fitted", "reset"), state
         probe["points"][tag] = {"fit": str(fit_json), "state": state}
+        seen = {}
         for run, step, scan, phys in point_rows(fit_json, state):
+            seen[run] = seen.get(run, -1) + 1
+            if seen[run] % a.every:
+                continue
             missing = [k for k in ikeys + lkeys if k not in phys]
             assert not missing, f"{fit_json}: not an energy-feedback-frame MFFF fit (no {missing})"
             inj = {k: phys[k] for k in ikeys}

@@ -11,6 +11,8 @@ per prior sigma), the drive length and the separation mostly an L2 reading (docs
         from the flow, no image) on a grid of L1 and L2 phase changes about a fit's fitted state.
 `read`  per run, the (L1 shift, L2 shift, scan gain) change that best matches the three measured numbers along the scan
         (median absolute log ratio, each over its tolerance), with the fitted gain, a free gain and gain 1.
+        --trend adds the witness trend, d log(witness streak width) / d log(separation) along the scan: positive when
+        the witness shrinks with the separation (under-compressed), about zero or negative when it is over-compressed.
 
 Measured numbers and the fitted state's own image numbers: the Bmad-probe score.json of that fit (band_xrms_real,
 sep_meas_um, band_xrms_cnf_fit, sep_cnf_fit; stageF_score_bmad_probe.py). A changed state's numbers are the fitted
@@ -34,7 +36,8 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "results" / "stageG" / "anchor"
 OFF_MODEL_PX = {"witness": 7.5, "drive": 8.8}   # the fitted model's TCAV-off x rms of each band (run 16035: 6.3-9.5 / 8.8-9.0;
                                                 # measured 5.2-6.7 / 5.7-7.0)
-TOL = {"sep": 0.15, "drive": 0.20, "witness": 0.30}
+OFF_MEAS_PX = 5.7                                # measured TCAV-off x rms of the witness band (run 16035: 5.2-6.7)
+TOL = {"sep": 0.15, "drive": 0.20, "witness": 0.30, "trend": 0.4}
 
 
 def do_map(a):
@@ -90,6 +93,14 @@ def interp_l2(tab, d2, x):
     return v
 
 
+def trend(width, sep, ok):
+    """d log(witness streak width) / d log(separation) along the scan: > 0 when the witness shrinks with the separation."""
+    k = ok & np.isfinite(width) & np.isfinite(sep) & (width > 0) & (sep > 20.0)
+    if k.sum() < 4:
+        return float("nan")
+    return float(np.polyfit(np.log(sep[k]), np.log(width[k]), 1)[0])
+
+
 def do_read(a):
     z = np.load(OUT / f"bunch_features_{a.tag}.npz", allow_pickle=True)
     tab, d1, d2 = z["table"], z["d1"], z["d2"]
@@ -101,9 +112,18 @@ def do_read(a):
                  f"sigma_z and spacing changes (streak {a.streak:+.3f}; model unstreaked width {OFF_MODEL_PX['witness']} / "
                  f"{OFF_MODEL_PX['drive']} px); cost = median |log(model / measured)| / tolerance "
                  f"(separation {TOL['sep']}, drive {TOL['drive']}, witness {TOL['witness']}), summed")
-    lines.append("run   steps gain | fitted state: cost, model/measured sep, drive, witness | best, fitted gain: dL1, dL2, cost, "
-                 "ratios | best, gain free: dL1, dL2, gain, cost, ratios | best, gain 1: dL1, dL2, cost, ratios")
-    shifts = np.arange(-4.0, 4.0 + 1e-9, 0.25)
+    lines.append("run   steps gain, measured witness trend t = d log(witness streak width) / d log(separation) | fitted state: "
+                 "cost, model/measured sep, drive, witness, model trend | best, fitted gain: dL1, dL2, cost, ratios | "
+                 "best, gain free: dL1, dL2, gain, cost, ratios | best, gain 1: dL1, dL2, cost, ratios"
+                 + (f"   (trend in the cost, tolerance {TOL['trend']})" if a.trend else ""))
+    shifts = np.arange(d2[0], d2[-1] + 1e-9, 0.25)
+    l1_fit = {}
+    if a.l1_offset is not None:                            # each run's fitted L1 offset from its DAQ anchor (session + run shift)
+        d = json.loads(Path(str(z["fit"])).read_text())
+        f = min(d["fits"], key=lambda q: q["final_img_loss"])
+        for (k, v), sh in zip(f["per_run"].items(), f["state"][0]["l1_shift_deg"]):
+            l1_fit[k.split("/")[1]] = v["l1_session_deg"] + sh
+        lines.append(f"L1 held at each run's DAQ anchor {a.l1_offset:+.2f} deg (nearest map row)")
     dgs = np.arange(-0.5, 0.5 + 1e-9, 0.05)
     for run in sorted(set(z["runs"])):
         sel = np.nonzero(z["runs"] == run)[0]
@@ -119,6 +139,7 @@ def do_read(a):
         ok_d = np.isfinite(bw[:, 1]) & (bw[:, 1] > 0.5 * np.nanmedian(bw[:, 1])) & np.isfinite(bw0[:, 1])
         s2 = [np.clip(bw0[:, b] ** 2 - OFF_MODEL_PX[n] ** 2, 1.0, None) for b, n in ((0, "witness"), (1, "drive"))]
         ref = tab[sel, i0, j0]
+        tr_meas = trend(np.sqrt(np.clip(bw[:, 0] ** 2 - OFF_MEAS_PX ** 2, 1.0, None)), sep, ok_w)
         g, sc = float(np.median(z["gain"][sel])), z["scan"][sel]
 
         def cost(i1, shift, dg):
@@ -129,13 +150,19 @@ def do_read(a):
             r_d = np.log(np.sqrt(OFF_MODEL_PX["drive"] ** 2 + s2[1] * (v[:, 0] / ref[:, 0]) ** 2) / bw[:, 1])[ok_d]
             r_w = np.log(np.sqrt(OFF_MODEL_PX["witness"] ** 2 + s2[0] * (v[:, 1] / ref[:, 1]) ** 2) / bw[:, 0])[ok_w]
             c = np.nanmedian(np.abs(r_s)) / TOL["sep"] + np.nanmedian(np.abs(r_d)) / TOL["drive"] + np.nanmedian(np.abs(r_w)) / TOL["witness"]
-            return float(c), [float(np.exp(np.nanmedian(q))) for q in (r_s, r_d, r_w)]
+            tr = trend(np.sqrt(s2[0]) * v[:, 1] / ref[:, 1], sep0 + (v[:, 2] - ref[:, 2]) * st, ok_w)
+            if a.trend:
+                c = c + abs(tr - tr_meas) / TOL["trend"]
+            return float(c), [float(np.exp(np.nanmedian(q))) for q in (r_s, r_d, r_w)] + [tr]
 
         c0, q0 = cost(i0, 0.0, 0.0)
+        l1_grid = range(len(d1))
+        if a.l1_offset is not None:                        # L1 held at the run's DAQ anchor + l1_offset
+            l1_grid = [int(np.argmin(np.abs(d1 - (a.l1_offset - l1_fit[run]))))]
         best = {}
         for name, grid in (("fitted gain", [0.0]), ("gain free", dgs), ("gain 1", [1.0 - g])):
             b = (np.inf, 0.0, 0.0, g, None)
-            for i1 in range(len(d1)):
+            for i1 in l1_grid:
                 for dg in grid:
                     if not 0.4 <= g + dg <= 1.6:
                         continue
@@ -144,16 +171,18 @@ def do_read(a):
                         if c < b[0]:
                             b = (c, float(d1[i1]), float(s), float(g + dg), q)
             best[name] = b
-        res[run] = {"steps": int(len(sel)), "fitted_gain": g, "fitted": {"cost": c0, "ratios": q0},
+        res[run] = {"steps": int(len(sel)), "fitted_gain": g, "trend_measured": tr_meas, "fitted": {"cost": c0, "ratios": q0},
+                    "l1_fit_offset": l1_fit.get(run),
                     **{k: {"cost": v[0], "dL1": v[1], "dL2": v[2], "gain": v[3], "ratios": v[4]} for k, v in best.items()}}
-        fmt = lambda q: " ".join(f"{x:.2f}" for x in q) if q else "-"
+        fmt = lambda q: (" ".join(f"{x:.2f}" for x in q[:3]) + f" t{q[3]:+.2f}") if q else "-"
         b1, b2, b3 = best["fitted gain"], best["gain free"], best["gain 1"]
-        lines.append(f"{run} {len(sel):3d} {g:.2f} | {c0:5.2f}  {fmt(q0)} | {b1[1]:+.1f} {b1[2]:+.2f}  {b1[0]:5.2f}  {fmt(b1[4])} | "
+        lines.append(f"{run} {len(sel):3d} {g:.2f} t{tr_meas:+.2f} | {c0:5.2f}  {fmt(q0)} | {b1[1]:+.1f} {b1[2]:+.2f}  {b1[0]:5.2f}  {fmt(b1[4])} | "
                      f"{b2[1]:+.1f} {b2[2]:+.2f} {b2[3]:.2f}  {b2[0]:5.2f}  {fmt(b2[4])} | {b3[1]:+.1f} {b3[2]:+.2f}  {b3[0]:5.2f}  {fmt(b3[4])}")
     txt = "\n".join(lines)
     print(txt)
-    (OUT / f"bunch_features_{a.tag}.txt").write_text(txt + "\n")
-    (OUT / f"bunch_features_{a.tag}.json").write_text(json.dumps({"tag": a.tag, "streak": a.streak, "runs": res}, indent=1))
+    sfx = ("_trend" if a.trend else "") + (f"_l1{a.l1_offset:+.1f}" if a.l1_offset is not None else "")
+    (OUT / f"bunch_features_{a.tag}{sfx}.txt").write_text(txt + "\n")
+    (OUT / f"bunch_features_{a.tag}{sfx}.json").write_text(json.dumps({"tag": a.tag, "streak": a.streak, "trend": a.trend, "runs": res}, indent=1))
 
 
 def main():
@@ -170,6 +199,9 @@ def main():
     p.add_argument("--tag", required=True)
     p.add_argument("--score", required=True)
     p.add_argument("--streak", type=float, default=0.0, help="streak fraction of the fit (spacing changes x (1 + streak))")
+    p.add_argument("--trend", action="store_true", help="add the witness trend along the scan to the cost (-> ..._trend.txt)")
+    p.add_argument("--l1-offset", type=float, default=None,
+                   help="hold each run's L1 at its DAQ anchor + this [deg] and search the L2 shift and gain only")
     a = ap.parse_args()
     do_map(a) if a.mode == "map" else do_read(a)
 

@@ -107,6 +107,13 @@ GAIN_SIGMA = {}                   # --gain-sigma SESSION SIGMA: scan gain prior 
 HARD_SIGMA = {}                   # --hard-sigma SESSION N (Ryan 11-18): hard limits at N prior sigma on the scan gains, the
 #                                   L1 / L2 session offsets and the energy-feedback setpoints. Every Gaussian prior is
 #                                   weighted by lambda_reach (1e-4), so without a limit these widths barely bind.
+E331_DELAY = {}                   # --e331-delay-tcav0 SIGMA (11-18): E331 cathode delays matched to the injector TCAV instead of
+#                                   the logbook "separation" labels, prior width SIGMA [ps] (for every session of the fit).
+#                                   The labels (8.8 / 7.9 / 10.3 ps) are Schottky extinction phases, not delays
+#                                   (docs/stageF_proposal.md): with the matched pulse lengths the 8.8 ps beam leaves the
+#                                   injector 7.3 ps apart, TCAV0 measured 6.6-6.7 ps; the exact solve gives 8.16 ps, and
+#                                   the delay stage moves ~0.75 ps per PSDL unit (docs/stageE_log.md 11-04).
+E331_DELAY_TCAV0 = {8.8: 8.16, 7.9: 7.41, 10.3: 8.91}
 FF_CORR_ZERO = {}                 # --ff-correctors-zero SESSION SIGMA (11-18): the session's four FF correctors centred on 0
 #                                   with prior width SIGMA [kG.m] instead of the supply readbacks. A corrector's
 #                                   readback steers the machine's beam through unmodelled misalignments; in the ideal
@@ -248,7 +255,8 @@ def build(session, runs, setup_s, cfg, mode, device):
         keys = setup_s.norm["knob_keys"]
         if session == "E331":
             base[:, keys.index(CHARGE_KEY)] = _u(setup_s.norm, CHARGE_KEY, E331_CHARGE_PC)
-            base[:, keys.index(DELAY_KEY)] = _u(setup_s.norm, DELAY_KEY, r["separation_ps"])
+            delay = E331_DELAY_TCAV0[r["separation_ps"]] if E331_DELAY else r["separation_ps"]
+            base[:, keys.index(DELAY_KEY)] = _u(setup_s.norm, DELAY_KEY, delay)
         if SIGT_W in keys:
             for k, v in zip((SIGT_W, SIGT_D), SIGT_CENTRE_PS[session]):
                 base[:, keys.index(k)] = _u(setup_s.norm, k, v)
@@ -411,7 +419,8 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
 
 def make_models(sessions, variant, mode, device, seed=0):
     cfg_d2 = yaml.safe_load(D3.CFG_D2.read_text())
-    cfg_d2["sigma_phys"] = {**cfg_d2["sigma_phys"], SIGT_W: SIGT_SIGMA_PS, SIGT_D: SIGT_SIGMA_PS, **EFB_SIGMA}
+    cfg_d2["sigma_phys"] = {**cfg_d2["sigma_phys"], SIGT_W: SIGT_SIGMA_PS, SIGT_D: SIGT_SIGMA_PS, **EFB_SIGMA,
+                            **({DELAY_KEY: E331_DELAY["sigma_ps"]} if E331_DELAY else {})}
     models, tgts, metas, runs_of = [], [], [], []
     for sname in sessions:
         runs = SESSIONS[sname]()
@@ -660,6 +669,7 @@ def configure_from_fit(d):
     GAIN_SIGMA.clear(), GAIN_SIGMA.update(sp.get("gain_sigma", {}))
     HARD_SIGMA.clear(), HARD_SIGMA.update(sp.get("hard_sigma", {}))
     FF_CORR_ZERO.clear(), FF_CORR_ZERO.update(sp.get("ff_correctors_zero", {}))
+    E331_DELAY.clear(), E331_DELAY.update(sp.get("e331_delay", {}))
     EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
     L1_EPISODES.clear(), L1_EPISODES.update(sp.get("l1_episodes", {}))
     L2_SESSION.update({k: tuple(v) for k, v in sp.get("l2", {}).items()})
@@ -786,6 +796,9 @@ def main():
     ap.add_argument("--hard-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "N"),
                     help="hard limits at N prior sigma on the session's scan gains, L1 / L2 session offsets and the "
                          "energy-feedback setpoints")
+    ap.add_argument("--e331-delay-tcav0", type=float, default=None, metavar="SIGMA",
+                    help="E331 cathode delays matched to the injector TCAV (8.16 / 7.41 / 8.91 ps for the 8.8 / 7.9 / 10.3 "
+                         "labels) with prior width SIGMA [ps]; default: the labels, width from the config (0.1 ps)")
     ap.add_argument("--ff-correctors-zero", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
                     help="the session's four FF correctors centred on 0 with prior width SIGMA [kG.m] (not the readbacks)")
     ap.add_argument("--e331-targets", default=None, metavar="DIR",
@@ -809,6 +822,9 @@ def main():
         HARD_SIGMA[sn] = float(n)
     for sn, sg in args.ff_correctors_zero:
         FF_CORR_ZERO[sn] = float(sg)
+    if args.e331_delay_tcav0 is not None:
+        E331_DELAY.update({"mode": "tcav0", "sigma_ps": float(args.e331_delay_tcav0),
+                           "centres_ps": {str(k): v for k, v in E331_DELAY_TCAV0.items()}})
     for sn, mu, sg in args.l1_session:
         L1_SESSION_MU[sn], L1_SESSION_SIGMA[sn] = float(mu), float(sg)
     for sn in args.l1_episodes:
@@ -838,7 +854,7 @@ def main():
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "gain_sigma": GAIN_SIGMA, "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
-                              "ff_correctors_zero": FF_CORR_ZERO,
+                              "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY,
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
