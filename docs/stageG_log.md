@@ -989,3 +989,23 @@ The 11-05 deploy optics_test (facet2-twobunch-rl-deploy data/srv01/2026-11-05_S8
 - **The laser delay centres are inconsistent with the pulse-length centres.** The fit takes the logbook "separation" labels 8.8 / 7.9 / 10.3 ps as cathode delays with a 0.1 ps prior. The 11-04 injector study found the labels are Schottky extinction phases, the TCAV0-matched delay is 8.16 ps (with the 1.86 / 2.24 ps pulse lengths the fit already uses), and the delay stage moves about 0.75 ps per PSDL unit: 8.16 / 7.41 / 8.91 ps. The 10.3 ps runs (16033, 16034) are 1.4 ps = 14 prior sigma off, and they are the two worst witness runs. New option run_stageE_fit.py --e331-delay-tcav0 SIGMA (default unchanged). At the start state it lowers the image distance 1.40 -> 1.31 but not the gap (1.35 at separation 0.99).
 - **Next fit, E331_H_long_under** (scripts/stageG_efb_fits_under.sh; my assumptions, for Ryan to confirm): as the corrector-zero fit, with L1 N(+0.5, 1) limited to -1.5 .. +2.5 deg, L2 N(+3, 2), cathode delays 8.16 / 7.41 / 8.91 ps with width 0.3 ps, started from the map reading's per-run L2 offsets and the corrector-zero fit's gains (scripts/stageG_efb_move_state.py -> results/stageE/fits/E331_H_long_under_delay_start.json; machine inputs at their priors). It tests whether a fit held in the independently measured L1 range can reach the over-compressed fits' image loss, and what it does with the energy gap. Its Bmad probe follows.
 - Order changed: the chain was stopped at 05:35 before its identified-directions fit (its sensitivity run and the corrector-zero Bmad probe keep running). The identified-directions fit of the corrector-zero state runs after the new fit (about 08:00), by rerunning scripts/stageG_efb_fits_corr0.sh, which skips the finished steps.
+
+## 11-18 06:20 the compression chain in Bmad at the control fit, and what the energy gap pins down
+
+- New fit running: **E331_H_long_under** on GPU 0 since 05:58 (about 08:05); waiter armed. The start-state probe (data/s2e_efb_probe_E331_under_start, 122 rows = every second window step, 3 Impact-T beams at 8.16 / 7.41 / 8.91 ps) starts by itself when the corrector-zero probe's tracking ends (217 / 237 at 06:19).
+- Sensitivity at the corrector-zero fit's prior state done 05:58 (results/stageG/identifiability/E331_H_long_corr0_prior*): 12 identified directions at the 5 % cut (the old model had 16), led by the S2 sextupole x movers (S2ER x 1.00, S2EL x 0.90), then S2ER strength difference 0.37, S2EL strength 0.31, S1ER x 0.29.
+- **Chain table** (scripts/stageG_efb_probe_chain.py, new; the campaign's per-row statistics at the treaty points; control fit's Bmad probe, medians over 237 rows):
+
+  | where | spacing (um, + = drive ahead) | drive - witness energy (MeV) | drive sigma_z (um) | witness sigma_z (um) |
+  |---|---|---|---|---|
+  | injector exit | -2232 | +0.7 | 551 | 471 |
+  | before BC11 | -2229 | +11.1 | 550 | 470 |
+  | after BC11 | -670 | +11.2 | 350 | 64 |
+  | end of L2 | -666 | +114.7 | 349 | 63 |
+  | after BC14 | +262 | +115.0 | 154 | 44 |
+  | end of L3 | +262 | +196.6 | 154 | 44 |
+  | at the TCAV | +150 | +200.7 | 69 | 37 |
+
+  - The witness leads out of the injector; BC11 takes the spacing from 2.2 mm to 0.67 mm and the witness from 470 to 64 um; **the bunches cross in BC14** (spacing -666 -> +262 um: 36 mm x 115 MeV / 4.5 GeV = 916 um of relative motion); L3 adds 82 MeV to the energy gap (the witness now sits in the drive's wake); BC20 closes the spacing by another ~110 um.
+  - So the gap on the screen is, to a few percent, (spacing after BC11 + spacing after BC14) x E / R56(BC14) + the L3 wake term + 11 MeV, and the scan slope is R56 x spacing after BC11 x d(chirp)/d(phase). Both the measured gap (200 MeV) and the measured slope (gain 0.8 at 670 um) want a spacing after BC11 of about 500-650 um at the design BC14 and the model's wake. At the DAQ-anchor L1 the model gives about 820-950 um (L1 adds 0.6 MeV of energy difference per degree, 46 mm x 0.6 / 335 = 80 um per degree). That is the 3 deg.
+  - What could reconcile the two L1 readings, and why each is doubtful: a smaller L3 wake term (40 instead of 82 MeV would make the gap consistent with 930 um, but not the slope); a larger BC14 R56 over energy (the 11-04 finding that the machine fully compresses the drive at a klystron vector-sum phase of -25.8 deg against the model's -33.4 would follow from 49 mm instead of 36 mm with a 870 um spacing; it fixes the gap but makes the slope 1.5x too steep); a larger BC11 R56 (ruled out by the elog's BC11 full-compression phases). None fits everything. The scan gain below 1 is in every basin and every model so far.
