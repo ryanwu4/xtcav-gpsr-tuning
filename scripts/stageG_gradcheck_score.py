@@ -130,6 +130,32 @@ def main():
         f = (lambda v: f"{v:.1f}") if name in S.ABS else (lambda v: f"{100 * (np.exp(v) - 1):.0f}%")
         L.append(f"  {label(name):26s} " + "; ".join(f"{t['input'].split(':')[-2] if t['input'].count(':') > 1 else t['input']} {f(t['bmad_rms'])} | {f(t['model_rms'])}"
                                                     for t in res["per_quantity"][name]["top_inputs"]))
+    # where the disagreement sits: injector inputs against linac / BC20 inputs, and base point by base point
+    inj = np.array([k in rows[0]["injector"] for k in keys])
+    shown = ("bunch_spacing", "x_offset", "y_offset", "drive_sigma_z", "drive_sigma_x", "drive_sigma_y", "drive_core_emit_x", "drive_core_emit_y",
+             "witness_sigma_z", "witness_sigma_x", "witness_sigma_y", "witness_core_emit_x", "witness_core_emit_y")
+
+    def agree(B, M, s):
+        ok = np.isfinite(B) & np.isfinite(M); sig = ok & (np.abs(B) > 3 * s)
+        return {"n_significant": int(sig.sum()), "sign_agreement": float(np.mean(np.sign(B[sig]) == np.sign(M[sig]))) if sig.any() else None,
+                "slope": float(np.sum(B[ok] * M[ok]) / np.sum(B[ok] ** 2)), "r": float(np.corrcoef(B[ok], M[ok])[0, 1])}
+
+    def cell(g):
+        return f"{g['n_significant']:3d} " + (f"{100 * g['sign_agreement']:4.0f}%" if g["sign_agreement"] is not None else "    -") + f" {g['slope']:5.2f} {g['r']:5.2f}"
+    res["by_input_group"], res["by_base_point"] = {}, {}
+    L += ["", f"by input group (significant changes, sign ok, slope, r): the {int(inj.sum())} injector inputs | the {int((~inj).sum())} linac and BC20 inputs",
+          f"  {'':26s} {'injector':>21s}   {'linac and BC20':>21s}"]
+    for name in shown:
+        q = KEYS.index(name)
+        gi, gl = agree(dB[:, inj, q], dM[:, inj, q], sigma[q]), agree(dB[:, ~inj, q], dM[:, ~inj, q], sigma[q])
+        res["by_input_group"][name] = {"injector": gi, "linac_bc20": gl}
+        L.append(f"  {label(name):26s} {cell(gi)}   {cell(gl)}")
+    L += ["", "by base point (slope, r over the 35 inputs):", f"  {'':26s} " + " ".join(f"{b[-12:]:>12s}" for b in bases)]
+    for name in shown:
+        q = KEYS.index(name)
+        gb = [agree(dB[i, :, q], dM[i, :, q], sigma[q]) for i in range(nb)]
+        res["by_base_point"][name] = dict(zip(bases, gb))
+        L.append(f"  {label(name):26s} " + " ".join(f"{g['slope']:5.2f} {g['r']:5.2f} " for g in gb))
     L += ["", "base points, model against Bmad at the base row (spacing um, x offset um, drive / witness x size ratio model / Bmad):"]
     for i, b in enumerate(bases):
         c = by[(b, None, 0)]
