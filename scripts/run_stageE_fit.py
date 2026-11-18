@@ -78,6 +78,7 @@ S20 = {
     "E331": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (300.0, 300.0, 115.0, 150.0, 150.0, 150.0, 6.4, 4.25))},
              "ff": {k: (v, s) for (k, v), s in zip(_FF_E331_0640.items(), (2.17, 2.44, 2.98, 0.05, 0.05, 0.05, 0.05))}},
 }
+FF_CORRECTORS = ("XC1FFkG", "YC1FFkG", "YC2FFkG", "XC3FFkG")
 MFFF_NEW = ("S1ER_dkG", "S2ER_dkG", "S3ER_dkG", "Q19851kG", "Q19871kG")
 # Energy-feedback frame (35-input bundles, 11-17): the linac energy-gain offsets are gone (the feedback holds the beam at
 # the design energies); the feedback's setpoint offsets at BC14 / BC20 take the place of L2EnergyOffset / L3EnergyOffset,
@@ -106,6 +107,12 @@ GAIN_SIGMA = {}                   # --gain-sigma SESSION SIGMA: scan gain prior 
 HARD_SIGMA = {}                   # --hard-sigma SESSION N (Ryan 11-18): hard limits at N prior sigma on the scan gains, the
 #                                   L1 / L2 session offsets and the energy-feedback setpoints. Every Gaussian prior is
 #                                   weighted by lambda_reach (1e-4), so without a limit these widths barely bind.
+FF_CORR_ZERO = {}                 # --ff-correctors-zero SESSION SIGMA (11-18): the session's four FF correctors centred on 0
+#                                   with prior width SIGMA [kG.m] instead of the supply readbacks. A corrector's
+#                                   readback steers the machine's beam through unmodelled misalignments; in the ideal
+#                                   lattice the same kick steers a centred beam off axis: YC1FF / YC2FF at the 04-15
+#                                   readbacks take the dispersion at DTOTR from 59 mm to 92 mm (measured energy
+#                                   profiles agree with ~56 mm). With --hard-sigma they are limited like the setpoints.
 FREEZE_RUN_L2 = set()             # --freeze-run-l2 SESSION: per-run L2 shifts fixed at 0, scan gains at 1 (Ryan 11-05)
 FREEZE_KNOBS = set()              # --freeze-knobs K ...: held at the session base row (inputs a bundle never saw vary)
 # E331 treatment after the 11-03 audit (Ryan 11-03; docs/stageE_log.md 15:50):
@@ -375,7 +382,12 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
                      beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
     m.session = sname
     if m.mfff:                         # Stage G: the session's FF segment settings and prior widths
-        m.set_ff({k: v for k, (v, _) in S20[sname]["ff"].items()}, {k: sg for k, (_, sg) in S20[sname]["ff"].items()})
+        ffb, ffs = ({k: v[i] for k, v in S20[sname]["ff"].items()} for i in (0, 1))
+        if sname in FF_CORR_ZERO:
+            ffb.update({k: 0.0 for k in FF_CORRECTORS}), ffs.update({k: FF_CORR_ZERO[sname] for k in FF_CORRECTORS})
+            if sname in HARD_SIGMA:
+                m.set_ff_bound({k: HARD_SIGMA[sname] for k in FF_CORRECTORS})
+        m.set_ff(ffb, ffs)
     if sname in L1_SESSION_SIGMA:
         m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
     if sname in L1_EPISODES:
@@ -491,7 +503,7 @@ def input_pulls(m):
     names = list(m.s.fit_knobs) + ([f"ff:{k}" for k in m.ff_keys] if getattr(m, "mfff", False) else [])
     p = m.delta_norm / m.s.sigma_norm
     if getattr(m, "mfff", False):
-        p = torch.cat([p, m.ff_pull])
+        p = torch.cat([p, m.ff_pulls()])
     return names, p
 
 
@@ -647,6 +659,7 @@ def configure_from_fit(d):
     L2_SESSION.clear(), L1_SESSION_MU.clear(), VEFF_SIGMA.clear(), VEFF_BOUND.clear(), FREEZE_RUN_L2.clear()
     GAIN_SIGMA.clear(), GAIN_SIGMA.update(sp.get("gain_sigma", {}))
     HARD_SIGMA.clear(), HARD_SIGMA.update(sp.get("hard_sigma", {}))
+    FF_CORR_ZERO.clear(), FF_CORR_ZERO.update(sp.get("ff_correctors_zero", {}))
     EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
     L1_EPISODES.clear(), L1_EPISODES.update(sp.get("l1_episodes", {}))
     L2_SESSION.update({k: tuple(v) for k, v in sp.get("l2", {}).items()})
@@ -696,7 +709,7 @@ def summary(models, runs_of, metas):
         p = (m.delta_norm / m.s.sigma_norm).detach().cpu().numpy()
         pulls[meta[0]["session"]] = dict(zip(m.s.fit_knobs, map(float, p)))
     ff = {meta[0]["session"]: {k: {"value": float(v), "pull": float(p)} for k, v, p in
-                               zip(m.ff_keys, m.ff_values().detach().cpu(), m.ff_pull.detach().cpu())}
+                               zip(m.ff_keys, m.ff_values().detach().cpu(), m.ff_pulls().detach().cpu())}
           for m, meta in zip(models, metas) if getattr(m, "mfff", False)}
     return {"per_run": out, "pulls": pulls, "blur_px": models[0].blur_sigma_px().detach().cpu().tolist(),
             **({"ff": ff} if ff else {})}
@@ -773,6 +786,8 @@ def main():
     ap.add_argument("--hard-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "N"),
                     help="hard limits at N prior sigma on the session's scan gains, L1 / L2 session offsets and the "
                          "energy-feedback setpoints")
+    ap.add_argument("--ff-correctors-zero", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
+                    help="the session's four FF correctors centred on 0 with prior width SIGMA [kG.m] (not the readbacks)")
     ap.add_argument("--e331-targets", default=None, metavar="DIR",
                     help="known-answer E331 targets <DIR>/<run>.npz (repo-relative; stageG_truth_targets.py)")
     ap.add_argument("--subspace", nargs=2, default=None, metavar=("FILE", "WEIGHT"),
@@ -792,6 +807,8 @@ def main():
         GAIN_SIGMA[sn] = float(sg)
     for sn, n in args.hard_sigma:
         HARD_SIGMA[sn] = float(n)
+    for sn, sg in args.ff_correctors_zero:
+        FF_CORR_ZERO[sn] = float(sg)
     for sn, mu, sg in args.l1_session:
         L1_SESSION_MU[sn], L1_SESSION_SIGMA[sn] = float(mu), float(sg)
     for sn in args.l1_episodes:
@@ -821,6 +838,7 @@ def main():
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "gain_sigma": GAIN_SIGMA, "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
+                              "ff_correctors_zero": FF_CORR_ZERO,
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},

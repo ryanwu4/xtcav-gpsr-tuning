@@ -10,6 +10,10 @@ run_stageE_fit.score_full), and the L2 / L1 the step was evaluated at.
   --centres prior   prior centres of the fit's config (configs/fit_stageH_long_15673.yaml: golden mover offsets, L0B -15)
   --centres box     sextupole movers 0 and L0B -13 deg (the centre of the new training range; -13 = the E331 DAQ readback)
   --streak zero | fit   TCAV voltage fraction 0, or the fit JSON's fitted value
+  --neutral-screen      energy-axis scale 1 and spectrometer-quad tweaks 0 (default: the fit JSON's fitted values); for
+                        a fit JSON that is only a set-up carrier (a few-iteration run of the set-up to be scanned)
+The fit JSON's set-up is used as it is (model, prior centres, FF settings incl. --ff-correctors-zero); its hard limits
+on the session offsets and scan gains are switched off for the scan.
 
   CUDA_VISIBLE_DEVICES=0 PYTHONPATH=$PWD/src python scripts/stageG_efb_anchor.py scan --tag prior_centres --centres prior
   python scripts/stageG_efb_anchor.py read --tag prior_centres
@@ -54,6 +58,7 @@ def scan(a):
     _, _, models, tgts, metas, runs_of = F.make_models(["E331"], "A", "win", "cuda")
     F.load_state(models, min(d["fits"], key=lambda q: q["final_img_loss"])["state"])
     m, t, meta = models[0], tgts[0], metas[0]
+    m.session_bound = m.l2_gain_bound = None                   # the grid sets the session offsets directly
     keys = list(m.s.norm["knob_keys"])
     lo, hi = np.asarray(m.s.norm["knob_low"], float), np.asarray(m.s.norm["knob_high"], float)
     i1, i2 = keys.index("L1PhaseSet"), keys.index("L2PhaseSet")
@@ -65,6 +70,8 @@ def scan(a):
         reset(m)
         if a.streak == "zero":
             m.veff_frac.zero_()
+        if a.neutral_screen:
+            m.log_nu_y.zero_(), m.dtr.zero_()
         streak = float(m.veff_fraction())
         for l1 in a.l1:
             for l2 in np.arange(a.l2[0], a.l2[1] + 1e-9, a.l2[2]):
@@ -161,6 +168,7 @@ if __name__ == "__main__":
     ap.add_argument("--fit", default="results/stageE/fits/E331_H_long_vb10.json")
     ap.add_argument("--centres", choices=["prior", "box"], default="prior")
     ap.add_argument("--streak", choices=["zero", "fit"], default="zero")
+    ap.add_argument("--neutral-screen", action="store_true")
     ap.add_argument("--l1", type=float, nargs="+", default=[-1.5])
     ap.add_argument("--l2", type=float, nargs=3, default=[-8.0, 8.0, 1.0], help="from, to, step [deg]")
     ap.add_argument("--n-particles", type=int, default=8192)

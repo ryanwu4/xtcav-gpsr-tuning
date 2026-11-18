@@ -663,15 +663,30 @@ class ForwardModel(torch.nn.Module):
             self.ff_base.copy_(torch.tensor([float(base[k]) for k in self.ff_keys], dtype=torch.float64))
             self.ff_sigma.copy_(torch.tensor([float(sigma[k]) for k in self.ff_keys], dtype=torch.float64))
 
+    def ff_pulls(self) -> torch.Tensor:
+        """Stage G: the FF settings' pulls [prior sigma]: ff_pull, or b * tanh(ff_pull / b) for the settings with
+        a finite hard bound b = ff_bound[j] (set_ff_bound)."""
+        b = getattr(self, "ff_bound", None)
+        if b is None:
+            return self.ff_pull
+        fin = torch.isfinite(b)
+        bb = torch.where(fin, b, torch.ones_like(b))
+        return torch.where(fin, bb * torch.tanh(self.ff_pull / bb), self.ff_pull)
+
+    def set_ff_bound(self, bound: dict) -> None:
+        """Hard bounds [prior sigma] on some FF settings, {FF_KNOBS key: bound}; the others stay unbounded."""
+        self.ff_bound = torch.tensor([float(bound.get(k, float("inf"))) for k in self.ff_keys], dtype=torch.float64,
+                                     device=self.ff_pull.device)
+
     def ff_values(self) -> torch.Tensor:
         """Stage G: the FF settings as applied (physical, FF_KNOBS order)."""
-        return self.ff_base + self.ff_sigma * self.ff_pull
+        return self.ff_base + self.ff_sigma * self.ff_pulls()
 
     def ff_chi2(self) -> torch.Tensor:
         """Stage G: ridge prior of the FF settings (0 for XTCAVF bundles)."""
         if not getattr(self, "mfff", False):
             return torch.zeros((), dtype=torch.float64, device=self.base.device)
-        return self.ff_pull.pow(2).sum()
+        return self.ff_pulls().pow(2).sum()
 
     def attach_session_knobs(self, mask) -> None:
         """Stage E multi-session fits: knobs where `mask` (bool over the fitted knobs) is True take
