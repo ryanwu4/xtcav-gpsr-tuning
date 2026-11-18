@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-18 06:10
+Last updated: 11-18 06:48
 
 **11-14 03:21 stop (and the 11-13 07:13 one): the box ran out of memory**, not a logout: the generation's workers grew by ~60-90 MB per tracked row until 120 of them filled the 503 GB near the end of each batch, and the kernel / systemd-oomd killed every job of the account. Fixed 11-14 20:22: one task per worker process (twobunch-s2e-rl stageG-energyfb cbc1e33); generation and trainings now run in separate systemd scopes, the generation capped at 350 GB (log 11-14 20:16).
 
@@ -17,13 +17,13 @@ Surrogate: the twice-the-steps model on all data (bundle c_h_long_ema). Common t
 | Old model's full fit / identified-directions fit (old frame, for reference) | | 0.3223 / 0.3805 | 1.50 / 1.00 | done 11-08 / 11-09 |
 | First new-frame fit (E331_H_long_vb10) | old anchor L1 -1.5 / L2 +6, golden movers, readback correctors | 0.3877 | not run (degenerate: five scan gains near 0) | done 11-17 |
 | Control fit (E331_H_long_newpriors_L1m3) | L1 N(-3, 2), L2 N(+1, 2), FF correctors at their readbacks | 0.2808 | **0.749** (surrogate vs Bmad 0.346) | done 03:01, probe scored 04:38 |
-| Corrector-zero fit (E331_H_long_corr0) | L1 N(-3.5, 2), L2 N(+0.5, 2), FF correctors centred on 0 (sigma 0.015 kG.m) | **0.2765**, input pulls rms 0.69 (control 1.07) | probe tracking since 05:07, scored about 06:45 | done 05:07 |
+| Corrector-zero fit (E331_H_long_corr0) | L1 N(-3.5, 2), L2 N(+0.5, 2), FF correctors centred on 0 (sigma 0.015 kG.m) | **0.2765**, input pulls rms 0.69 (control 1.07) | **0.726** (surrogate vs Bmad 0.342) | done 05:07, probe scored 06:46 |
 | Fit on the under-compressed side of the witness (E331_H_long_under) | L1 N(+0.5, 1) limited to -1.5 .. +2.5, L2 N(+3, 2), cathode delays 8.16 / 7.41 / 8.91 ps (injector TCAV) with 0.3 ps, started from the bunch-length map's L2 offsets | running | follows the fit | GPU 0 since 05:58, about 08:05 |
 | Identified-directions fit of the corrector-zero state (E331_H_long_corr0_sub05; 12 directions at the 5 % cut) | | after the fit above | follows | about 08:05-10:10, probe to about 11:45 |
 
 Open physics (log 11-18 04:55, 05:10, 05:50): both finished 11-18 fits hold L1 2.5-2.9 deg more negative than the DAQ anchor, where the model's witness is over-compressed (too long, and not shrinking along the scan as the measured one does). At the anchor the witness matches but the energy gap between the bunches is 30 % too large. The model cannot have both at one L1.
 
-Also running: Bmad probe of the under-compressed start state (every second step, 122 rows, 56 workers, starts when the corrector-zero probe's tracking ends about 06:25; data/s2e_efb_probe_E331_under_start).
+Also running: Bmad probe of the under-compressed start state (every second step, 122 rows, 56 workers, tracking since 06:29, about 07:30; data/s2e_efb_probe_E331_under_start).
 
 ## Models
 
