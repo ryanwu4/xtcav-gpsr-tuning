@@ -76,6 +76,52 @@ class FitSetup:
         return int(self.flow.hparams.get("beam_latent_dim", 0) or 0)
 
 
+class RightMinusLeftSextupoles(torch.nn.Module):
+    """Fit-facing inputs for a bundle whose right-side BC20 sextupoles are their own strengths (energy-feedback frame,
+    35 inputs; Stage G 11-17): the fit keeps the Stage G MFFF inputs S{1,2,3}ER_dkG = right minus left, box +-300 kG/m
+    (the range the training rows cover), so the session priors on the left strengths and on the left-right
+    differences carry over unchanged and the fit cannot leave the trained region. Every call that takes normalized
+    knobs is translated to the flow's own frame; everything else is the flow's."""
+    DK = 300.0
+
+    def __init__(self, flow, norm: dict):
+        super().__init__()
+        self.flow = flow
+        keys = norm["knob_keys"]
+        self.pairs = [(keys.index(f"S{i}ERkG"), keys.index(f"S{i}ELkG")) for i in (1, 2, 3)]
+        self.register_buffer("lo", torch.tensor(norm["knob_low"], dtype=torch.float64))
+        self.register_buffer("hi", torch.tensor(norm["knob_high"], dtype=torch.float64))
+
+    def __getattr__(self, name):
+        try:
+            return super().__getattr__(name)
+        except AttributeError:
+            return getattr(super().__getattr__("flow"), name)
+
+    def native(self, knobs: torch.Tensor) -> torch.Tensor:
+        lo, hi = self.lo.to(knobs), self.hi.to(knobs)
+        cols = list(knobs.unbind(-1))
+        for jr, jl in self.pairs:
+            right = lo[jl] + knobs[..., jl] * (hi[jl] - lo[jl]) + self.DK * (2.0 * knobs[..., jr] - 1.0)
+            cols[jr] = (right - lo[jr]) / (hi[jr] - lo[jr])
+        return torch.stack(cols, -1)
+
+    def fit_norm(self, norm: dict) -> dict:
+        out = {**norm, "knob_keys": list(norm["knob_keys"]), "knob_low": list(norm["knob_low"]), "knob_high": list(norm["knob_high"])}
+        for i, (jr, _) in zip((1, 2, 3), self.pairs):
+            out["knob_keys"][jr], out["knob_low"][jr], out["knob_high"][jr] = f"S{i}ER_dkG", -self.DK, self.DK
+        return out
+
+    def sample_bunch(self, knobs, *args, **kw):
+        return self.flow.sample_bunch(self.native(knobs), *args, **kw)
+
+    def latent_prior_params(self, knobs, k):
+        return self.flow.latent_prior_params(self.native(knobs), k)
+
+    def feasibility(self, knobs):
+        return self.flow.feasibility(self.native(knobs))
+
+
 def _load_flow(cfg: dict, device: str):
     """(flow, norm, baseline dict | None). cfg['cnf_bundle'] loads a twobunch_cnf
     bundle (Stage D2); otherwise the xtcav23 checkpoint + norm from twobunch-s2e-rl
@@ -84,6 +130,11 @@ def _load_flow(cfg: dict, device: str):
         import twobunch_cnf
         m = twobunch_cnf.load_model(cfg["cnf_bundle"], device=device)
         baseline = {k["name"]: k["baseline"] for k in m.meta["knobs"]}
+        if "S1ERkG" in m.norm["knob_keys"]:          # energy-feedback frame: keep the fit's right-minus-left inputs
+            flow = RightMinusLeftSextupoles(m.flow, m.norm)
+            for i in (1, 2, 3):
+                baseline[f"S{i}ER_dkG"] = baseline.pop(f"S{i}ERkG") - baseline[f"S{i}ELkG"]
+            return flow, flow.fit_norm(m.norm), baseline
         return m.flow, m.norm, baseline
     from twobunch_s2e_rl.surrogate.model import TwoBunchFlow
 
@@ -104,6 +155,8 @@ def _charges_fn(norm: dict, device: str):
 def load_setup(config_path: str | Path = DEFAULT_CONFIG, device: str = "cpu") -> tuple:
     cfg = yaml.safe_load(Path(config_path).read_text())
     flow, norm, baseline = _load_flow(cfg, device)
+    if cfg.get("baseline_override"):      # prior centres that differ from the bundle's box centre (config block)
+        baseline = {**baseline, **{k: float(v) for k, v in cfg["baseline_override"].items()}}
     flow = flow.to(device).eval()
     for p in flow.parameters():
         p.requires_grad_(False)

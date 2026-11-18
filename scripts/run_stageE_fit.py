@@ -79,6 +79,10 @@ S20 = {
              "ff": {k: (v, s) for (k, v), s in zip(_FF_E331_0640.items(), (2.17, 2.44, 2.98, 0.05, 0.05, 0.05, 0.05))}},
 }
 MFFF_NEW = ("S1ER_dkG", "S2ER_dkG", "S3ER_dkG", "Q19851kG", "Q19871kG")
+# Energy-feedback frame (35-input bundles, 11-17): the linac energy-gain offsets are gone (the feedback holds the beam at
+# the design energies); the feedback's setpoint offsets at BC14 / BC20 take the place of L2EnergyOffset / L3EnergyOffset,
+# with the same prior widths (8 / 11 MeV; assumption mine, like for like with the old-frame fits).
+EFB_SIGMA = {"BC14EnergyOffset": 8.0e6, "BC20EnergyOffset": 11.0e6}
 
 
 def is_mfff(norm):
@@ -313,7 +317,7 @@ def fit_knob_names(keys):
     """The fitted knobs: ALL31, with sigma_t_ps replaced by the two pulse lengths on a Stage F bundle."""
     names = list(ALL31) if SIGT_W not in keys else [k for k in ALL31 if k != "sigma_t_ps"] + [SIGT_W, SIGT_D]
     if "S1ER_dkG" in keys:              # Stage G MFFF frame: the FF quads are segment settings; the BC20 inputs are new
-        names = [k for k in names if k in keys] + [k for k in MFFF_NEW if k in keys]
+        names = [k for k in names if k in keys] + [k for k in MFFF_NEW + tuple(EFB_SIGMA) if k in keys]
     return [k for k in names if k not in FREEZE_KNOBS]
 
 
@@ -369,7 +373,7 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
 
 def make_models(sessions, variant, mode, device, seed=0):
     cfg_d2 = yaml.safe_load(D3.CFG_D2.read_text())
-    cfg_d2["sigma_phys"] = {**cfg_d2["sigma_phys"], SIGT_W: SIGT_SIGMA_PS, SIGT_D: SIGT_SIGMA_PS}
+    cfg_d2["sigma_phys"] = {**cfg_d2["sigma_phys"], SIGT_W: SIGT_SIGMA_PS, SIGT_D: SIGT_SIGMA_PS, **EFB_SIGMA}
     models, tgts, metas, runs_of = [], [], [], []
     for sname in sessions:
         runs = SESSIONS[sname]()

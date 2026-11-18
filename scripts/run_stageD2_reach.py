@@ -126,7 +126,8 @@ CFG_GS = REPO / "configs" / "fit_stageG_smoke_15673.yaml"  # Stage G code-path s
 CFG_GB = REPO / "configs" / "fit_stageG_bc20_15673.yaml"   # Stage G MFFF model fine-tuned on the BC20 block (c_g_bc20_ema)
 CFG_GSC = REPO / "configs" / "fit_stageG_scratch_15673.yaml"  # Stage G MFFF model from scratch (c_g_scratch_ema)
 CFG_GP = REPO / "configs" / "fit_stageG_probe_15673.yaml"  # = CFG_GSC fine-tuned on + the Bmad probe rows (c_g_probe_ema, Ryan 11-09)
-CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F, "cnf_g_early": CFG_GE, "cnf_g_smoke": CFG_GS, "cnf_g_bc20": CFG_GB, "cnf_g_scratch": CFG_GSC, "cnf_g_probe": CFG_GP,
+CFG_HL = REPO / "configs" / "fit_stageH_long_15673.yaml"  # energy-feedback frame: all data, x4 weights, 804 epochs (c_h_long_ema, 11-17)
+CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F, "cnf_g_early": CFG_GE, "cnf_g_smoke": CFG_GS, "cnf_g_bc20": CFG_GB, "cnf_g_scratch": CFG_GSC, "cnf_g_probe": CFG_GP, "cnf_h_long": CFG_HL,
         "xtcav23": CFG_D}
 TARGET_FILES = {"deployed": None,  # the Stage D targets.npz (config targets_npz)
                 "clean": "results/stageD2/15673/targets_rowref_clean.npz",
