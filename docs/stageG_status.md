@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-18 08:06
+Last updated: 11-18 09:52
 
 **11-14 03:21 stop (and the 11-13 07:13 one): the box ran out of memory**, not a logout: the generation's workers grew by ~60-90 MB per tracked row until 120 of them filled the 503 GB near the end of each batch, and the kernel / systemd-oomd killed every job of the account. Fixed 11-14 20:22: one task per worker process (twobunch-s2e-rl stageG-energyfb cbc1e33); generation and trainings now run in separate systemd scopes, the generation capped at 350 GB (log 11-14 20:16).
 
@@ -18,11 +18,11 @@ Surrogate: the twice-the-steps model on all data (bundle c_h_long_ema). Common t
 | First new-frame fit (E331_H_long_vb10) | old anchor L1 -1.5 / L2 +6, golden movers, readback correctors | 0.3877 | not run (degenerate: five scan gains near 0) | done 11-17 |
 | Control fit (E331_H_long_newpriors_L1m3) | L1 N(-3, 2), L2 N(+1, 2), FF correctors at their readbacks | 0.2808 | **0.749** (surrogate vs Bmad 0.346) | done 03:01, probe scored 04:38 |
 | Corrector-zero fit (E331_H_long_corr0) | L1 N(-3.5, 2), L2 N(+0.5, 2), FF correctors centred on 0 (sigma 0.015 kG.m) | **0.2765**, input pulls rms 0.69 (control 1.07) | **0.726** (surrogate vs Bmad 0.342) | done 05:07, probe scored 06:46 |
-| Fit at the DAQ-anchor L1 (E331_H_long_under; "under-compressed side of the witness") | L1 N(+0.5, 1) limited to -1.5 .. +2.5, L2 N(+3, 2), cathode delays 8.16 / 7.41 / 8.91 ps (injector TCAV) with 0.3 ps, started from the bunch-length map's L2 offsets | **0.2522**; held-out steps 0.662 (corrector-zero fit 0.752); L1 +0.83; drive laser pulse -2.8 sigma, solenoid -3.1, drive fraction -2.4 | probe tracking since 07:59, scored about 09:35 | done 07:59 |
-| Identified-directions fit in that set-up (E331_H_long_under_sub05) | sensitivity at its prior state running since 08:01 | | follows the fit | fit about 08:45-10:50, probe to about 12:15 |
-| Identified-directions fit of the corrector-zero state (E331_H_long_corr0_sub05; 12 directions at the 5 % cut) | | | follows | about 10:50-12:55, probe after |
+| Fit at the DAQ-anchor L1 (E331_H_long_under; "under-compressed side of the witness") | L1 N(+0.5, 1) limited to -1.5 .. +2.5, L2 N(+3, 2), cathode delays 8.16 / 7.41 / 8.91 ps (injector TCAV) with 0.3 ps, started from the bunch-length map's L2 offsets | **0.2522**; held-out steps 0.662 (corrector-zero fit 0.752); L1 +0.83; drive laser pulse -2.8 sigma, solenoid -3.1, drive fraction -2.4 | **0.769** (surrogate vs Bmad 0.527: the surrogate's gain is not confirmed); Bmad drive length 1.17 x measured (corrector-zero fit 1.54), witness shrinks along the scan as measured but is 0.62 x | done 07:59, probe scored 09:40 |
+| Identified-directions fit in that set-up (E331_H_long_under_sub05) | 11 directions at the 5 % cut | running | follows the fit | GPU 0 since 08:37, about 10:40; probe to about 12:05 |
+| Identified-directions fit of the corrector-zero state (E331_H_long_corr0_sub05; 12 directions at the 5 % cut) | | after the fit above | follows | about 10:40-12:45, probe after |
 
-Bmad checks beside the fits: start state of the new fit, unfitted (122 rows): separation 0.96, witness / drive band widths 1.02 / 1.01 x measured, image energy rms 1.35 x; BC14 R56 x 1.30 test lattice (47 rows): energy gap 223 -> about 199 MeV (measured-matching fits 189-201), image energy rms 1.35 -> 1.16; third pass at matched separation armed for about 09:20.
+Bmad checks beside the fits: start state of the new fit, unfitted (122 rows): separation 0.96, witness / drive band widths 1.02 / 1.01 x measured, image energy rms 1.35 x; BC14 R56 x 1.30 test lattice (47 rows): energy gap 223 -> about 199 MeV (measured-matching fits 189-201), image energy rms 1.35 -> 1.16; third pass at matched separation (0.996): gap 223 -> 201 MeV, image energy rms 1.35 -> 1.17, Bmad vs measured 1.39 -> 1.32.
 
 Open physics (log 11-18 04:55, 05:10, 05:50): both finished 11-18 fits hold L1 2.5-2.9 deg more negative than the DAQ anchor, where the model's witness is over-compressed (too long, and not shrinking along the scan as the measured one does). At the anchor the witness matches but the energy gap between the bunches is 30 % too large. The model cannot have both at one L1.
 
