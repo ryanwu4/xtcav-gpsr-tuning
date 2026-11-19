@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-19 12:30
+Last updated: 11-19 14:07
 
 **11-14 03:21 stop (and the 11-13 07:13 one): the box ran out of memory**, not a logout: the generation's workers grew by ~60-90 MB per tracked row until 120 of them filled the 503 GB near the end of each batch, and the kernel / systemd-oomd killed every job of the account. Fixed 11-14 20:22: one task per worker process (twobunch-s2e-rl stageG-energyfb cbc1e33); generation and trainings now run in separate systemd scopes, the generation capped at 350 GB (log 11-14 20:16).
 
@@ -28,7 +28,7 @@ Surrogate: the twice-the-steps model on all data (bundle c_h_long_ema). Common t
 | Identified-directions fit in that set-up (E331_H_long_under_sub05) | 11 directions at the 5 % cut | **0.3049**, input pulls rms 0.29, energy scale 0.934 | **0.794** (surrogate vs Bmad 0.252) | done 10:30, probe scored 13:49 |
 | Identified-directions fit of the corrector-zero state (E331_H_long_corr0_sub05; 12 directions at the 5 % cut) | | **0.3079** | **0.795** (surrogate vs Bmad 0.230) | done, probe scored 13:49 |
 | Fit with every input limited (E331_H_long_limits) | as the fit at the DAQ-anchor L1, plus the 2 sigma limit on every fitted machine input and the FF quads (so far: scan gains, session offsets, setpoints, correctors only) | **0.2655**; no input at its limit (largest pull 1.75 sigma) | **0.730** (surrogate vs Bmad 0.393) | fit done 22:12, probe scored 23:36 |
-| Identified-directions fit of the fit with every input limited (E331_H_long_limits_sub05) | as that fit, inputs moving only along the directions the images pin down (5 % cut, taken at that fit's prior state) | **0.2980**; inputs within 0.42 sigma of the prior centres (rms 0.12), energy scale 0.932 | follows | fit done 12:27, Bmad probe tracking, scored about 14:00 |
+| Identified-directions fit of the fit with every input limited (E331_H_long_limits_sub05) | as that fit, inputs moving only along the directions the images pin down (5 % cut, taken at that fit's prior state) | **0.2980**; inputs within 0.42 sigma of the prior centres (rms 0.12), energy scale 0.932 | **0.788** (surrogate vs Bmad 0.260); paired against the fit with every input limited +0.035 [+0.004, +0.067] | fit done 12:27, probe scored 14:05 |
 | The same with the directions taken at that fit's fitted state (E331_H_long_limits_sub05f; 12 directions at the 5 % cut) | as that fit, inputs moving only along the directions the images pin down near the fitted state | running | follows | fit started 12:27, done about 14:05, Bmad probe scored about 15:35 |
 
 With run-resampled intervals (scripts/stageG_efb_probe_report.py, results/stageG/anchor/probe_report_baseline.txt) none of the five probed fits is resolved from another on Bmad vs measured (medians 0.73-0.80, intervals about +-0.05, paired differences all include 0); they differ clearly in surrogate vs Bmad (0.23-0.53) and in the Bmad beam's drive charge share (0.59-0.79; elog 0.71-0.73).
