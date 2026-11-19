@@ -107,6 +107,9 @@ GAIN_SIGMA = {}                   # --gain-sigma SESSION SIGMA: scan gain prior 
 HARD_SIGMA = {}                   # --hard-sigma SESSION N (Ryan 11-18): hard limits at N prior sigma on the scan gains, the
 #                                   L1 / L2 session offsets and the energy-feedback setpoints. Every Gaussian prior is
 #                                   weighted by lambda_reach (1e-4), so without a limit these widths barely bind.
+HARD_SIGMA_INPUTS = {}            # --hard-sigma-inputs SESSION N (Ryan 11-18): the same kind of limit on every fitted machine
+#                                   input (the surrogate's inputs and all FF settings), which --hard-sigma leaves
+#                                   limited by the surrogate's box only.
 E331_DELAY = {}                   # --e331-delay-tcav0 SIGMA (11-18): E331 cathode delays matched to the injector TCAV instead of
 #                                   the logbook "separation" labels, prior width SIGMA [ps] (for every session of the fit).
 #                                   The labels (8.8 / 7.9 / 10.3 ps) are Schottky extinction phases, not delays
@@ -382,6 +385,8 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
     s = center_bounds(subset_setup(s_setup, names, cfg_s), base)
     if sname in HARD_SIGMA:
         s = hard_bounds(s, HARD_SIGMA[sname], EFB_SIGMA)
+    if sname in HARD_SIGMA_INPUTS:
+        s = hard_bounds(s, HARD_SIGMA_INPUTS[sname], s.fit_knobs)
     m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                      fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
                      scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
@@ -395,6 +400,9 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
             ffb.update({k: 0.0 for k in FF_CORRECTORS}), ffs.update({k: FF_CORR_ZERO[sname] for k in FF_CORRECTORS})
             if sname in HARD_SIGMA:
                 m.set_ff_bound({k: HARD_SIGMA[sname] for k in FF_CORRECTORS})
+        if sname in HARD_SIGMA_INPUTS:     # every FF setting, the correctors at the tighter of the two limits
+            b0 = dict(zip(m.ff_keys, m.ff_bound.tolist())) if getattr(m, "ff_bound", None) is not None else {}
+            m.set_ff_bound({k: min(b0.get(k, float("inf")), HARD_SIGMA_INPUTS[sname]) for k in m.ff_keys})
         m.set_ff(ffb, ffs)
     if sname in L1_SESSION_SIGMA:
         m.attach_l1_session(L1_SESSION_SIGMA[sname], L1_SESSION_MU.get(sname, 0.0))
@@ -668,6 +676,7 @@ def configure_from_fit(d):
     L2_SESSION.clear(), L1_SESSION_MU.clear(), VEFF_SIGMA.clear(), VEFF_BOUND.clear(), FREEZE_RUN_L2.clear()
     GAIN_SIGMA.clear(), GAIN_SIGMA.update(sp.get("gain_sigma", {}))
     HARD_SIGMA.clear(), HARD_SIGMA.update(sp.get("hard_sigma", {}))
+    HARD_SIGMA_INPUTS.clear(), HARD_SIGMA_INPUTS.update(sp.get("hard_sigma_inputs", {}))
     FF_CORR_ZERO.clear(), FF_CORR_ZERO.update(sp.get("ff_correctors_zero", {}))
     E331_DELAY.clear(), E331_DELAY.update(sp.get("e331_delay", {}))
     EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
@@ -796,6 +805,9 @@ def main():
     ap.add_argument("--hard-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "N"),
                     help="hard limits at N prior sigma on the session's scan gains, L1 / L2 session offsets and the "
                          "energy-feedback setpoints")
+    ap.add_argument("--hard-sigma-inputs", nargs=2, action="append", default=[], metavar=("SESSION", "N"),
+                    help="hard limits at N prior sigma on every fitted machine input of the session (surrogate inputs "
+                         "and FF settings; never beyond the surrogate's box)")
     ap.add_argument("--e331-delay-tcav0", type=float, default=None, metavar="SIGMA",
                     help="E331 cathode delays matched to the injector TCAV (8.16 / 7.41 / 8.91 ps for the 8.8 / 7.9 / 10.3 "
                          "labels) with prior width SIGMA [ps]; default: the labels, width from the config (0.1 ps)")
@@ -820,6 +832,8 @@ def main():
         GAIN_SIGMA[sn] = float(sg)
     for sn, n in args.hard_sigma:
         HARD_SIGMA[sn] = float(n)
+    for sn, n in args.hard_sigma_inputs:
+        HARD_SIGMA_INPUTS[sn] = float(n)
     for sn, sg in args.ff_correctors_zero:
         FF_CORR_ZERO[sn] = float(sg)
     if args.e331_delay_tcav0 is not None:
@@ -854,6 +868,7 @@ def main():
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "gain_sigma": GAIN_SIGMA, "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
+                              "hard_sigma_inputs": HARD_SIGMA_INPUTS,
                               "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY,
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
