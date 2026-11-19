@@ -1140,3 +1140,10 @@ Ryan: what to look for in the elog, an R56 scan, a spectrometer calibration? Not
 ## 11-18 16:36 the 04-30 re-characterization checklist (Ryan); 05-01 dispersion cells are empty in the export
 
 Ryan pasted the 04-30 checklist ("Re-characterize 2-bunch injector/linac starting when E338 concludes"), which includes "2-bunch L2 and L3 dispersion". It is the instruction, not the data. In the exported two-bunch log the 05-01 section carries that characterization (L2 / L3 multiwire emittances 07:42, IPWS1 wires 07:45, DTOTR2 image; L3 vertical emittance fit at WS19144 has chi2 / NDF 260), but the "Linac dispersion L2 / L3" cells hold no plots. Asked Ryan for the physics-elog entry of that measurement (morning of 05-01, around 07:30-08:00): the L3 r36 bars at full resolution or the GUI's saved data file, and whether it reaches the sector-20 BPMs. The 04-30 12:00 plots are in the export but only 500 px wide.
+
+## 11-18 16:43 dispersion measurement of 04-30 located (Ryan); none later
+
+Ryan found the physics-elog entries of the 04-30 midday measurement (Dispersion GUI, energy scan, 300 shots at 10 Hz each) and no later one:
+- L3, 12:02, scan amplitude 50 MeV: data /u1/facet/physics/data/F2_orbit/2026/4/30/260430120042_10Hz.csv, result dispersion_L3_260430120042.pkl (same folder)
+- L2, 12:00, scan amplitude 3 MeV: data 260430115835_10Hz.csv, result dispersion_L2_260430115835.pkl
+The files are on the FACET server, not on this box. Asked for the L3 csv (raw BPM data; the pickle is optional). Use: r16 at BPM 2445 (tests the design 120.1 mm that the jitter estimate leans on) and r36 at BPMs 3156 / 3218 / 3265 / 3315 if sector 20 is in the file (compare sign and size with the 05-01 jitter values +14 / -7 / -11 / -18 mm). It is 19 h before the E331 runs with the 06:40 final-focus set-up in between, and has no screen data, so it tests the E331 estimate; it does not replace it.
