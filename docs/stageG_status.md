@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-18 16:15
+Last updated: 11-18 17:02
 
 **11-14 03:21 stop (and the 11-13 07:13 one): the box ran out of memory**, not a logout: the generation's workers grew by ~60-90 MB per tracked row until 120 of them filled the 503 GB near the end of each batch, and the kernel / systemd-oomd killed every job of the account. Fixed 11-14 20:22: one task per worker process (twobunch-s2e-rl stageG-energyfb cbc1e33); generation and trainings now run in separate systemd scopes, the generation capped at 350 GB (log 11-14 20:16).
 
@@ -25,6 +25,8 @@ Surrogate: the twice-the-steps model on all data (bundle c_h_long_ema). Common t
 Bmad checks beside the fits: start state of the new fit, unfitted (122 rows): separation 0.96, witness / drive band widths 1.02 / 1.01 x measured, image energy rms 1.35 x; BC14 R56 x 1.30 test lattice (47 rows): energy gap 223 -> about 199 MeV (measured-matching fits 189-201), image energy rms 1.35 -> 1.16; third pass at matched separation (0.996): gap 223 -> 201 MeV, image energy rms 1.35 -> 1.17, Bmad vs measured 1.39 -> 1.32.
 
 **Screen energy calibration (log 11-18 11:25, corrected 16:15): the DTOTR2 dispersion was never measured (59.31 mm is nominal: 6 mrad from B5D36 times 9.9 m). For E331 three estimates put it below nominal: 40 mm (screen centroid against the BC20 BPM under shot jitter; the same estimator returns 61 mm in E300), 45-48 mm (vertical dispersion measured on the four BPMs ahead of the dipole, -11 mm at the screen; -3 mm in E300), 45 mm (what the unfitted model wants). The screen-centroid estimate changes up to 3x along a scan (the light share of the two bunches follows the jitter), so the value is 44 +- 6 mm, energy scale 0.74 +- 0.10, not the "46 +- 5" of 11:25. Over 38-50 mm the unfitted state at the DAQ-anchor L1 has Bmad / measured energy rms 0.84-1.11 (time rms 0.96, separation 0.96, band widths 1.06 / 0.99). Every fit in the table above used the nominal axis. Not implemented in the fit yet; waits for Ryan. scripts/stageG_screen_dispersion_jitter.py, results/stageG/anchor/screen_dispersion_jitter.txt.**
+
+**04-30 L3 dispersion scan re-read (log 11-18 17:02):** no sector-20 BPMs in it; the jitter-derived dispersion agrees with the scan at the BC14 BPM (vertical response -11.3 against -11.7 mm), which supports the BPM-only estimate; L3's residual vertical dispersion (1-5 mm at its end) is 3-6x too small for the sector-20 values, so the source is mostly inside sector 20; the Dispersion GUI's r16 / r36 are the local dispersion times the reference BPM's energy in GeV (L3 plots read 4.5x high). scripts/stageG_l3_dispersion_scan.py.
 
 **Identified-directions fits, Bmad probes done (11-18 13:49):** with centred correctors near L1 -3 (E331_H_long_corr0_sub05) image loss 0.3079, Bmad vs measured 0.795, surrogate vs Bmad 0.230; at the DAQ-anchor L1 (E331_H_long_under_sub05) 0.3049, 0.794, 0.252. Not closer to the data in Bmad than the full fits (0.726 / 0.769). Nothing running.
 
