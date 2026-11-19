@@ -41,6 +41,14 @@ def set_pull(m, j, pull):
     m.delta_raw[j] = float(np.arctanh(np.clip(d / b, -0.999, 0.999)))
 
 
+def set_ff_pull(m, j, pull):
+    """ff_pull[j] such that FF setting j sits `pull` prior sigma from its centre (inside its tanh bound, if it has one)."""
+    b = getattr(m, "ff_bound", None)
+    if b is not None and bool(torch.isfinite(b[j])):
+        pull = float(b[j]) * float(np.arctanh(np.clip(float(pull) / float(b[j]), -0.999, 0.999)))
+    m.ff_pull[j] = float(pull)
+
+
 @torch.no_grad()
 def images(m, slots, rows, chunk, ds=2):
     out = []
@@ -101,7 +109,7 @@ def main():
             names.append(names_in[j])
         for j in range(2 if a.smoke else len(names_in) - n_cnf):  # FF segment settings, prior sigma units
             def ff(s, j=j):
-                m.ff_pull[j] = float(p_in[n_cnf + j]) + s * a.eps
+                set_ff_pull(m, j, float(p_in[n_cnf + j]) + s * a.eps)
             cols.append(column(ff, all_rows) / a.eps)
             names.append(names_in[n_cnf + j])
         print(f"inputs done ({time.time() - t0:.0f} s)", flush=True)
