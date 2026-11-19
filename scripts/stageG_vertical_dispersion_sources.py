@@ -29,7 +29,7 @@ QUADS = {"Q5FF": (-72.19, 0.4609), "Q4FF": (-81.25, 0.7142), "Q3FF": (99.23, 0.7
 WHERE = ["M5FF", "M0EX", "M1EX", "M2EX", "DTOTR"]
 SEXT = ("S1EL", "S2EL", "S2ER", "S1ER")
 CORR = ("YC1FF", "YC2FF")
-FITS = ("E331_H_long_newpriors_L1m3", "E331_H_long_corr0", "E331_H_long_under", "E331_H_long_under_sub05")
+FITS = ("E331_H_long_newpriors_L1m3", "E331_H_long_corr0", "E331_H_long_under", "E331_H_long_under_sub05", "E331_H_long_limits")
 SIGMA_OFFSET_MM = 0.75
 
 
