@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-18 20:40
+Last updated: 11-18 20:55
 
 **11-14 03:21 stop (and the 11-13 07:13 one): the box ran out of memory**, not a logout: the generation's workers grew by ~60-90 MB per tracked row until 120 of them filled the 503 GB near the end of each batch, and the kernel / systemd-oomd killed every job of the account. Fixed 11-14 20:22: one task per worker process (twobunch-s2e-rl stageG-energyfb cbc1e33); generation and trainings now run in separate systemd scopes, the generation capped at 350 GB (log 11-14 20:16).
 
@@ -10,7 +10,7 @@ GPU rule (Ryan 11-06, made permanent 11-08): every GPU job (training, fits, prob
 
 ## Assumptions review and one fit in parallel (Ryan 11-18 ~20:10; log 11-18 20:40)
 
-- **Review of every machine-to-model assumption** (read-only): seven review agents (Opus) cover the fit's model and priors, the DAQ processing and targets, the simulation's inputs and fixed physics, the decision history in the Stage D2-G logs, and the independent measurements that exist for 04-15 and 05-01. The register goes into Ryan's notebook: lab-notebook/claude/analyses/2026-11-18_fit-assumptions-register.md (detail files beside it). Ryan goes through it in a short session afterwards. No change of any prior, anchor or calibration until then.
+- **Review of every machine-to-model assumption** (read-only): seven review agents (Opus) cover the fit's model and priors, the DAQ processing and targets, the simulation's inputs and fixed physics, the decision history in the Stage D2-G logs, and the independent measurements that exist for 04-15 and 05-01. The register goes into Ryan's notebook: lab-notebook/claude/analyses/2026-11-18_fit-assumptions-register.md (detail files beside it). Ryan goes through it in a short session afterwards. No change of any prior, anchor or calibration until then. **First pass done 20:55:** 340 entries, 25 merged items on the front page (log 11-18 20:55); a reviewer agent is checking the front page.
 - **Fit with every machine input limited to 2 sigma** (E331_H_long_limits; scripts/stageG_efb_fit_limits.sh): the fit at the DAQ-anchor L1 with one change, run_stageE_fit.py --hard-sigma-inputs E331 2. Provisional: it inherits settings Ryan has not confirmed (L1 +0.5 +- 1 deg, L2 +3 +- 2 deg, cathode delays 8.16 / 7.41 / 8.91 +- 0.3 ps, drive-fraction input 0.75, E331 sextupole strengths at the 04-15 readbacks +- 300 kG) and the known charge-share defect of the fit's model. GPU 0 since 20:36, fit done about 22:40, Bmad probe (56 workers) scored about 00:15. Reported with scripts/stageG_efb_probe_report.py (paired differences, run-bootstrap intervals).
 - Ryan's preliminary answers (20:25): the fit as above is fine; the control-system archive for 05-01 may not be reachable (to find out); what was retuned between 04-15 and 05-01 is unknown, most of it probably touched except perhaps the BC11 / BC14 chicanes (kept as a question for later); the 05-01 elog charges, injector-TCAV pulse lengths and delays, BC11 / BC14 bunch-length scans and the 1035 um/deg streak calibration are reliable (bunch-length monitor units are arbitrary and drift); the register leaves out the deployment harness (already audited).
 
