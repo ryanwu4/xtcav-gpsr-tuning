@@ -1,6 +1,6 @@
 #!/bin/bash
 # Identified-directions fit started inside the directions at the fit with every machine input limited (11-19;
-# docs/stageG_log.md 11-19 14:3x). The two fits of scripts/stageG_efb_fits_limits_sub.sh start from the common start
+# docs/stageG_log.md 11-19 14:29). The two fits of scripts/stageG_efb_fits_limits_sub.sh start from the common start
 # state and end near the prior centres (image loss 0.298 / 0.299); the limited fit's own inputs projected onto its
 # fitted-state directions give 0.2815 with no refit, so those fits did not reach the best point inside the directions.
 #   1. start state: E331_H_long_limits with its input pulls projected onto its fitted-state directions (5 % cut),
