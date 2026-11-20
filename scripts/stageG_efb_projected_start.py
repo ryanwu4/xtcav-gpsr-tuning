@@ -69,6 +69,15 @@ def main():
     if a.jitter > 0:
         rng = np.random.default_rng(2000 + a.seed)
         q = q + V @ rng.normal(0.0, a.jitter, size=V.shape[1])
+        lim = np.full(len(q), np.inf)                       # hard limit of each input [prior sigma]; start within 0.9 of it
+        for j in range(n_cnf):
+            lo = getattr(m.s, "bound_lo", None)
+            b = m.s.bound_norm[j] if lo is None else (m.s.bound_hi[j] if q[j] >= 0 else lo[j])
+            lim[j] = float(b) / float(m.s.sigma_norm[j])
+        fb = getattr(m, "ff_bound", None)
+        if fb is not None:
+            lim[n_cnf:] = fb.detach().cpu().numpy()
+        q = np.clip(q, -0.9 * lim, 0.9 * lim)
         set_pulls(q)
         with torch.no_grad():
             for prm in (m.l1_shift_deg, m.l2_shift_deg):
