@@ -8,6 +8,8 @@ streak, energy scale, blur) as fitted (docs/stageG_log.md 11-19 14:29).
       --out results/stageE/fits/E331_H_long_limits_projected_fitted_start.json
 Prints the image loss (forward only) of the fit as fitted, of the projected state and of the same nuisances with the
 inputs at the prior centres.
+--jitter SIGMA --seed S (11-20, restarts of the restricted fit): after the projection add a random step inside the
+directions (N(0, SIGMA) prior sigma along each direction) and jitter the per-run L1 and L2 shifts by N(0, 0.5 deg).
 -> a JSON with "state" (run_stageE_fit.py --init-state reads it), the pulls before and after, and the image losses
 """
 import argparse
@@ -30,6 +32,8 @@ def main():
     ap.add_argument("--fit", required=True)
     ap.add_argument("--subspace", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--jitter", type=float, default=0.0, help="random step inside the directions, prior sigma per direction")
+    ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     d = json.loads((REPO / a.fit).read_text())
     F.configure_from_fit(d)
@@ -62,11 +66,21 @@ def main():
     q = V @ (V.T @ p)
     set_pulls(q)
     out["img_projected"] = img()
+    if a.jitter > 0:
+        rng = np.random.default_rng(2000 + a.seed)
+        q = q + V @ rng.normal(0.0, a.jitter, size=V.shape[1])
+        set_pulls(q)
+        with torch.no_grad():
+            for prm in (m.l1_shift_deg, m.l2_shift_deg):
+                prm.add_(torch.tensor(rng.normal(0.0, 0.5, size=tuple(prm.shape)), dtype=prm.dtype, device=prm.device))
+        out.update(jitter=a.jitter, seed=a.seed, img_jittered=img())
     out.update(pulls_fit=dict(zip(names, p.tolist())), pulls_projected=dict(zip(names, q.tolist())), state=F.state(models))
     (REPO / a.out).write_text(json.dumps(out))
     print(f"{a.fit}: image loss {out['img_fit']:.4f}, |pulls| {np.linalg.norm(p):.2f} sigma")
     print(f"   inputs projected onto {V.shape[1]} directions: image loss {out['img_projected']:.4f}, |pulls| {np.linalg.norm(q):.2f}")
     print(f"   inputs at the prior centres: image loss {out['img_inputs_at_centres']:.4f}")
+    if a.jitter > 0:
+        print(f"   jittered start (seed {a.seed}, {a.jitter} sigma per direction): image loss {out['img_jittered']:.4f}, |pulls| {np.linalg.norm(q):.2f}")
     print(f"-> {a.out}")
 
 
