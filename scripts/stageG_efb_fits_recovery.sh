@@ -1,9 +1,9 @@
 #!/bin/bash
 # Known-answer recovery in the standing set-up (Ryan 11-19 23:38 / 11-20; docs/stageG_log.md 11-20), after the
 # restarts chain has finished its current fit.
-#   0. wait for scripts/stageG_efb_fits_restarts.sh to end, then run it again: it does the restarts whose start
-#      state failed the first time (seeds 1 and 2: jitter beyond an input limit, fixed in 6a/6b of 11-20) and skips
-#      what is done.
+#   0. wait until the restarts chain (scripts/stageG_efb_fits_restarts.sh) has finished its fit, then run the two
+#      restarts whose start state failed there (seeds 1 and 2: the jitter left an input limit; the start-state
+#      script now keeps within 0.9 of the limits), each with its Bmad probe.
 #   Truth: the Bmad images of the reduced fit E331_H_long_limits_psdl1_gain088_sub05f_from_fit at its 237 fitted
 #   steps (results/stageG/truth/reduced_1119, scripts/stageG_truth_targets.py from its probe); its inputs and per-run
 #   settings are the known answer.
@@ -19,11 +19,25 @@
 set -u
 GPU=${1:-0}
 cd /home/rwu4/photoinjector-rl/xtcav-gpsr-tuning
-until ! pgrep -u rwu4 -f "[s]tageG_efb_fits_restarts.sh" > /dev/null; do sleep 60; done
-bash scripts/stageG_efb_fits_restarts.sh $GPU >> results/stageG/logs/efb_fits_restarts.log 2>&1
+SF=E331_H_long_limits_psdl1_gain088
+R3=results/stageE/fits/${SF}_sub05f_from_fit_r3.json
+until ! pgrep -u rwu4 -f "[s]tageG_efb_fits_restarts.sh" > /dev/null || { [ -f $R3 ] && grep -q '"score_full"' $R3; }; do sleep 60; done
 TRUTH=results/stageG/truth/reduced_1119
 C="--sessions E331 --variant A --model cnf_h_long_boxcentre --e300-windows step_selection_bmadsign.json --beam-frame --chunk 8 --restarts 1 --veff-sigma E331 0.10 --veff-bound E331 0.10 --gain-sigma E331 0.1 --gain-centre E331 0.88 --hard-sigma E331 2 --hard-sigma-inputs E331 2 --ff-correctors-zero E331 0.015 --l1-session E331 0.5 1 --l2-session E331 3 2 --e331-delay-tcav0 0.3 --e331-targets $TRUTH"
 . scripts/stageG_efb_chain_lib.sh
+C0=$C
+C=${C0% --e331-targets *}                                 # the restarts fit the measured images
+SSUB=$ID/subspace_${SF}_fitted_cut0.05.json
+for r in 1 2; do
+  JS=results/stageE/fits/${SF}_projected_fitted_start_j$r.json
+  if [ ! -f $JS ]; then
+    $PY scripts/stageG_efb_projected_start.py --fit results/stageE/fits/$SF.json --subspace $SSUB --jitter 0.3 --seed $r --out $JS > $L/projected_start_${SF}_j$r.log 2>&1
+    [ -f $JS ] || { log "start state $r stopped without a result (see $L/projected_start_${SF}_j$r.log)"; continue; }
+    log "start state $r done: $(grep "jittered start" $L/projected_start_${SF}_j$r.log | cut -c1-120)"
+  fi
+  fit ${SF}_sub05f_from_fit_r$r --init-state $JS --subspace $SSUB 30 && { probe s2e_efb_probe_E331_limits_psdl1_gain088_sub05f_from_fit_r$r ${SF}_sub05f_from_fit_r$r & }
+done
+C=$C0
 FIT=E331_R_reduced1119
 RED=${FIT}_sub05f_from_fit
 START=results/stageE/fits/${FIT}_projected_fitted_start.json
