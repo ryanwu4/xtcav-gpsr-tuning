@@ -104,6 +104,11 @@ L2_SESSION = {}                   # --l2-session SESSION MU SIGMA
 VEFF_SIGMA = {}                   # --veff-sigma SESSION SIGMA (fractional TCAV voltage = streak calibration)
 VEFF_BOUND = {}                   # --veff-bound SESSION B: hard |fraction| <= B (Ryan 11-04, after the -40 % pull)
 GAIN_SIGMA = {}                   # --gain-sigma SESSION SIGMA: scan gain prior N(1, SIGMA) (ForwardModel default 0.25)
+GAIN_CENTRE = {}                  # --gain-centre SESSION C (Ryan 11-19): centre of the scan-gain prior, model L2 degrees per
+#                                   scan degree. Zack 11-19: 27 klystrons in L2, 5 not scanned, 27 cos(theta1) = 5 + 22
+#                                   cos(theta2), i.e. 0.88-0.89 between -60 and -40 deg (docs/stageG_log.md 11-19 18:13).
+Q6E_KG = {"E300": -145.0}         # Ryan 11-19: Q6E at the 04-15 readback of LI20:LGPS:2251 (= Q6E by the lattice's device
+#                                   names; elog 04-13 "Q6E = -145 kG"). No 05-01 value: E331 stays at the bundle baseline.
 HARD_SIGMA = {}                   # --hard-sigma SESSION N (Ryan 11-18): hard limits at N prior sigma on the scan gains, the
 #                                   L1 / L2 session offsets and the energy-feedback setpoints. Every Gaussian prior is
 #                                   weighted by lambda_reach (1e-4), so without a limit these widths barely bind.
@@ -114,9 +119,11 @@ E331_DELAY = {}                   # --e331-delay-tcav0 SIGMA (11-18): E331 catho
 #                                   the logbook "separation" labels, prior width SIGMA [ps] (for every session of the fit).
 #                                   The labels (8.8 / 7.9 / 10.3 ps) are Schottky extinction phases, not delays
 #                                   (docs/stageF_proposal.md): with the matched pulse lengths the 8.8 ps beam leaves the
-#                                   injector 7.3 ps apart, TCAV0 measured 6.6-6.7 ps; the exact solve gives 8.16 ps, and
-#                                   the delay stage moves ~0.75 ps per PSDL unit (docs/stageE_log.md 11-04).
-E331_DELAY_TCAV0 = {8.8: 8.16, 7.9: 7.41, 10.3: 8.91}
+#                                   injector 7.3 ps apart, TCAV0 measured 6.6-6.7 ps; the exact solve gives 8.16 ps for
+#                                   PSDL 126.2. The other two settings (127.2, 125.2) follow at 1 ps per PSDL unit
+#                                   (Zack 11-19, Ryan's decision; 0.75 ps per unit, i.e. 7.41 / 8.91, until then). A fit
+#                                   file keeps its own centres (session_priors.e331_delay), which rebuild it.
+E331_DELAY_TCAV0 = {8.8: 8.16, 7.9: 7.16, 10.3: 9.16}
 FF_CORR_ZERO = {}                 # --ff-correctors-zero SESSION SIGMA (11-18): the session's four FF correctors centred on 0
 #                                   with prior width SIGMA [kG.m] instead of the supply readbacks. A corrector's
 #                                   readback steers the machine's beam through unmodelled misalignments; in the ideal
@@ -258,11 +265,13 @@ def build(session, runs, setup_s, cfg, mode, device):
         keys = setup_s.norm["knob_keys"]
         if session == "E331":
             base[:, keys.index(CHARGE_KEY)] = _u(setup_s.norm, CHARGE_KEY, E331_CHARGE_PC)
-            delay = E331_DELAY_TCAV0[r["separation_ps"]] if E331_DELAY else r["separation_ps"]
+            delay = E331_DELAY["centres_ps"][str(r["separation_ps"])] if E331_DELAY else r["separation_ps"]
             base[:, keys.index(DELAY_KEY)] = _u(setup_s.norm, DELAY_KEY, delay)
         if SIGT_W in keys:
             for k, v in zip((SIGT_W, SIGT_D), SIGT_CENTRE_PS[session]):
                 base[:, keys.index(k)] = _u(setup_s.norm, k, v)
+        if session in Q6E_KG and "Q6EkG" in keys:
+            base[:, keys.index("Q6EkG")] = _u(setup_s.norm, "Q6EkG", Q6E_KG[session])
         if is_mfff(setup_s.norm):        # Stage G: the session's S20 surrogate inputs (readbacks / 04-15)
             for k, (v, _) in S20[session]["cnf"].items():
                 base[:, keys.index(k)] = _u(setup_s.norm, k, v)
@@ -417,6 +426,8 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
         m.veff_bound = VEFF_BOUND[sname]
     if sname in GAIN_SIGMA:
         m.l2_gain_sigma = GAIN_SIGMA[sname]
+    if sname in GAIN_CENTRE:
+        m.l2_gain_centre_m1 = GAIN_CENTRE[sname] - 1.0
     if sname in HARD_SIGMA:
         m.l2_gain_bound, m.session_bound = HARD_SIGMA[sname] * m.l2_gain_sigma, HARD_SIGMA[sname]
     if sname in FREEZE_RUN_L2:
@@ -663,6 +674,27 @@ def init_states(paths):
     return out
 
 
+def init_gains(models, paths):
+    """After load_state from --init-state files: keep each run's scan GAIN, not the raw parameter, when the start
+    state was made with another gain centre or hard limit than this fit's (the raw l2_gain_m1 is the tanh argument
+    about the centre). Gains beyond this fit's limit start at 0.9 of it, where the tanh still has a gradient."""
+    for m, p in zip(models, paths):
+        sp = json.loads(Path(p).read_text()).get("session_priors")
+        if sp is None or m.l2_gain_m1.dim() == 0:
+            continue                                   # a bare state (probe / projected start): taken as this fit's own
+        c0 = sp.get("gain_centre", {}).get(m.session, 1.0) - 1.0
+        b0 = (sp["hard_sigma"][m.session] * sp.get("gain_sigma", {}).get(m.session, 0.25)
+              if m.session in sp.get("hard_sigma", {}) else None)
+        if c0 == m.l2_gain_centre_m1 and b0 == m.l2_gain_bound:
+            continue
+        with torch.no_grad():
+            raw = m.l2_gain_m1
+            g = c0 + (raw if b0 is None else b0 * torch.tanh(raw / b0))            # gain - 1 as the start state had it
+            d = g - m.l2_gain_centre_m1
+            b = m.l2_gain_bound
+            m.l2_gain_m1.copy_(d if b is None else b * torch.atanh((d / b).clamp(-0.9, 0.9)))
+
+
 def configure_from_fit(d):
     """Set this module's settings as the fit that wrote the fit JSON `d` had them (model, frame, session priors,
     streak bound, frozen per-run L2, E300 windows), so make_models + load_state rebuild its models (diagnostics)."""
@@ -675,6 +707,8 @@ def configure_from_fit(d):
     sp = d.get("session_priors", {})
     L2_SESSION.clear(), L1_SESSION_MU.clear(), VEFF_SIGMA.clear(), VEFF_BOUND.clear(), FREEZE_RUN_L2.clear()
     GAIN_SIGMA.clear(), GAIN_SIGMA.update(sp.get("gain_sigma", {}))
+    GAIN_CENTRE.clear(), GAIN_CENTRE.update(sp.get("gain_centre", {}))
+    Q6E_KG.clear(), Q6E_KG.update(sp.get("q6e_kG", {}))            # fits before 11-19: bundle baseline in every session
     HARD_SIGMA.clear(), HARD_SIGMA.update(sp.get("hard_sigma", {}))
     HARD_SIGMA_INPUTS.clear(), HARD_SIGMA_INPUTS.update(sp.get("hard_sigma_inputs", {}))
     FF_CORR_ZERO.clear(), FF_CORR_ZERO.update(sp.get("ff_correctors_zero", {}))
@@ -802,6 +836,8 @@ def main():
                     help="hold these knobs at the session base row (e.g. inputs constant in a bundle's training data)")
     ap.add_argument("--gain-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
                     help="scan gain prior N(1, SIGMA) for the session's runs (default 0.25)")
+    ap.add_argument("--gain-centre", nargs=2, action="append", default=[], metavar=("SESSION", "C"),
+                    help="centre of the session's scan-gain prior (default 1); the hard limit of --hard-sigma is about it")
     ap.add_argument("--hard-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "N"),
                     help="hard limits at N prior sigma on the session's scan gains, L1 / L2 session offsets and the "
                          "energy-feedback setpoints")
@@ -809,7 +845,7 @@ def main():
                     help="hard limits at N prior sigma on every fitted machine input of the session (surrogate inputs "
                          "and FF settings; never beyond the surrogate's box)")
     ap.add_argument("--e331-delay-tcav0", type=float, default=None, metavar="SIGMA",
-                    help="E331 cathode delays matched to the injector TCAV (8.16 / 7.41 / 8.91 ps for the 8.8 / 7.9 / 10.3 "
+                    help="E331 cathode delays matched to the injector TCAV (8.16 / 7.16 / 9.16 ps for the 8.8 / 7.9 / 10.3 "
                          "labels) with prior width SIGMA [ps]; default: the labels, width from the config (0.1 ps)")
     ap.add_argument("--ff-correctors-zero", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
                     help="the session's four FF correctors centred on 0 with prior width SIGMA [kG.m] (not the readbacks)")
@@ -830,6 +866,8 @@ def main():
         L2_SESSION[sn] = (float(mu), float(sg))
     for sn, sg in args.gain_sigma:
         GAIN_SIGMA[sn] = float(sg)
+    for sn, c in args.gain_centre:
+        GAIN_CENTRE[sn] = float(c)
     for sn, n in args.hard_sigma:
         HARD_SIGMA[sn] = float(n)
     for sn, n in args.hard_sigma_inputs:
@@ -867,7 +905,8 @@ def main():
            "lambda_reach": LAMBDA_REACH, "model2": MODEL2,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
-                              "gain_sigma": GAIN_SIGMA, "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
+                              "gain_sigma": GAIN_SIGMA, "gain_centre": GAIN_CENTRE, "q6e_kG": Q6E_KG,
+                              "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
                               "hard_sigma_inputs": HARD_SIGMA_INPUTS,
                               "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY,
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
@@ -883,6 +922,7 @@ def main():
         if args.init_state and s == args.seed0:
             assert len(models) == 1 or args.variant == "B", "--init-state: one session or variant B"
             load_state(models, init_states(args.init_state))
+            init_gains(models, args.init_state)
         elif s:
             jitter(models, np.random.default_rng(1000 + s), args.variant)
         t0 = time.time()

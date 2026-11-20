@@ -537,7 +537,8 @@ class ForwardModel(torch.nn.Module):
             torch.zeros(shift_shape, dtype=torch.float64), requires_grad=l1ref_nuisance)
         # L2 scan gain (g - 1), fitted only when the scan offsets are given
         self.l2_gain_sigma = float(l2_gain_sigma)
-        self.l2_gain_bound = None   # hard bound on |gain - 1| (l2_gain_m1 is then the tanh argument, as for veff)
+        self.l2_gain_bound = None   # hard bound on |gain - centre| (l2_gain_m1 is then the tanh argument, as for veff)
+        self.l2_gain_centre_m1 = 0.0   # prior centre of the scan gain, minus 1; l2_gain_m1 is the deviation from it
         self.session_bound = None   # hard bound on the session offsets, in prior sigma about the prior mean
         if scan_deg is not None:
             self.register_buffer("scan_deg", torch.as_tensor(scan_deg, dtype=torch.float64,
@@ -701,9 +702,10 @@ class ForwardModel(torch.nn.Module):
         return self.veff_frac if self.veff_bound is None else self.veff_bound * torch.tanh(self.veff_frac)
 
     def l2_gain_minus1(self) -> torch.Tensor:
-        """Scan gain - 1: l2_gain_m1, or b * tanh(l2_gain_m1 / b) when the hard bound b = l2_gain_bound is set."""
+        """Scan gain - 1: the prior centre (l2_gain_centre_m1, 0 unless set) plus l2_gain_m1, or plus
+        b * tanh(l2_gain_m1 / b) when the hard bound b = l2_gain_bound is set."""
         b = self.l2_gain_bound
-        return self.l2_gain_m1 if b is None else b * torch.tanh(self.l2_gain_m1 / b)
+        return self.l2_gain_centre_m1 + (self.l2_gain_m1 if b is None else b * torch.tanh(self.l2_gain_m1 / b))
 
     def _session_offset(self, raw: torch.Tensor, mu: float, sigma: float) -> torch.Tensor:
         """A session offset: the parameter itself, or held within mu +- session_bound * sigma (tanh about mu)."""
@@ -1211,7 +1213,7 @@ def _nuisance_prior(model, l2ref_sigma_deg=0.3, nu_y_sigma_ln=None,
         if hasattr(model, "l1_episode_chi2"):      # Stage G episode L1 (0 without it)
             l = l + model.l1_episode_chi2()
         if model.l2_gain_m1.requires_grad:
-            l = l + ((model.l2_gain_minus1() / model.l2_gain_sigma) ** 2).sum()
+            l = l + (((model.l2_gain_minus1() - model.l2_gain_centre_m1) / model.l2_gain_sigma) ** 2).sum()
         # beam latent (Stage D2): the model's own p(s|knobs), same χ² units
         l = l + model.latent_chi2()
     if nu_y_sigma_ln is not None:
