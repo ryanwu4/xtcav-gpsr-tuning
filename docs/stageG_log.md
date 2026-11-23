@@ -1782,3 +1782,16 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Reading:** the formula reproduces Bmad's share to 0.0006 at four states. With it the surrogate is 0.19 to 0.20 from Bmad as tracked at every state, the fitted ones and the one that is not a fit, and its distance to the measured images follows Bmad's (0.62 / 0.72 / 0.74 / 0.87 against 0.62 / 0.74 / 0.77 / 0.89). So the corrected model would have seen what Bmad sees: that the present E300 states are 0.72 to 0.87 from the measurement, not 0.54, and that a lower drive fraction is better. The present fits reached 0.54 with a combination the simulation cannot produce (beams of a 0.775 split weighted 0.72 to 0.28).
 - **What it means for Ryan's E300 set-up:** the drive-fraction prior he chose (0.65 +- 0.05) was chosen as a share of 0.72 at the matched pulse lengths, i.e. with the simulation's formula; the uncorrected model read 0.65 as a share of 0.65 and the fit went to +1.4 sigma to render 0.72. With the correction the prior centre is the 0.72 he meant. For E331 the centre is open as before (input 0.75 is a share of 0.78 at its pulse lengths; logbook 0.72 to 0.74; the fits take the input to 0.68, a share of 0.645 to 0.68 in Bmad).
 - **Nothing applied.** The correction is a change of the machine-to-model mapping (register item 1) and goes to Ryan; no fit has been run with it. Running, no tracking: the same evaluation on the remaining E300 and the E331 states.
+
+## 11-23 12:03 The corrected charge split evaluated at the remaining states: E300 the same picture, E331 unchanged
+
+- **Evaluation as in the 11:44 entry (no fit, Bmad as tracked; log results/stageG/logs/charges_from_pulses_2.log, ended 12:02).** Corrected model's share against Bmad's | Bmad-measured | corrected surrogate-measured (uncorrected) | corrected surrogate-Bmad (uncorrected):
+  - E300 separate joint fit: 0.7946 against 0.7941 | 0.824 | 0.791 (0.535) | 0.199 (0.605).
+  - E300 first bound fit: 0.7862 against 0.7858 | 0.836 | 0.792 (0.562) | 0.202 (0.627).
+  - E331 standing reduced fit: 0.6404 against 0.6447 | 0.699 | 0.651 (0.650) | 0.333 (0.361).
+  - E331 standing full fit: 0.6520 against 0.6561 | 0.748 | 0.661 (0.657) | 0.361 (0.400).
+  - E331 third joint fit: 0.6665 against 0.6681 | 0.705 | 0.620 (0.610) | 0.360 (0.359).
+  - E331 first bound fit: 0.6812 against 0.6818 | 0.730 | 0.629 (0.629) | 0.400 (0.399).
+  - E331 separate joint fit (83 rows): 0.6743 against 0.6752 | 0.714 | 0.624 (0.622) | 0.379 (0.374).
+- **Reading:** all six E300 states now have the corrected surrogate 0.19 to 0.20 from Bmad as tracked. For E331 the correction changes little: the surrogate's distance to the measured images moves by 0.01 at most and it stays 0.33 to 0.40 from Bmad; the formula is 0.001 to 0.004 below Bmad's share there (0.0006 at most for E300). So the correction would not be expected to move the E331 fits much, and E331's larger distance between surrogate and Bmad has another cause, not found. It is uneven over the runs (0.22 to 0.53; E300 0.16 to 0.21) and does not follow L1, the scan gain or the bunch spacing, which agrees to 1 to 3 % in every run.
+- Nothing of mine is running. Waiting for Ryan on the charge-model correction (register item 1).

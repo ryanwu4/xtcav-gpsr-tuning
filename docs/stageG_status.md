@@ -1,8 +1,8 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-23 11:44
+Last updated: 11-23 12:03
 
-**Nothing of mine is running or queued on the GPU or in Bmad (11-23 11:44); waiting for Ryan on the charge-model correction (below).** Running without tracking: the corrected charge split evaluated on the remaining E300 and the E331 states (log results/stageG/logs/charges_from_pulses_2.log, about 12:10).
+**Nothing of mine is running or queued (11-23 12:03); waiting for Ryan on the charge-model correction (below).** The corrected charge split evaluated on the remaining states (log 12:03): all six E300 states 0.19 to 0.20 from Bmad as tracked; E331 unchanged by the correction (surrogate 0.33 to 0.40 from Bmad, cause not found).
 
 **Checks of the finding below, done (log 11:10, 11:44):** (1) Input swap probe (150 rows): of five input groups set to the reduced fit's values only the witness pulse length moves Bmad much (+0.166); it is the one that changes Bmad's share, and at the fit's share its effect is +0.020. (2) Tracked check (48 rows): the E300 full fit with the drive fraction lowered from 0.720 to 0.658, so that Bmad's share is 0.72, nothing refitted: Bmad against measured 0.742 -> 0.620 (the re-weighting alone gave 0.544; the difference is what the changed split does to the beams, which a refit can retune). (3) The fit's model with the simulation's charge split, evaluated at four E300 states without fitting: it reproduces Bmad's share to 0.0006, is 0.19 to 0.20 from Bmad as tracked at every state, and its distance to the measured images follows Bmad's (0.62 to 0.87 against 0.62 to 0.89). So the corrected model sees what Bmad sees.
 
