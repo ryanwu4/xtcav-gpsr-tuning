@@ -8,8 +8,9 @@ beam through the same screen model, stageF_score_bmad_probe.render) are cached. 
          surrogate and Bmad at the XTCAV entrance (cheetah coordinates x, px, y, py, tau, delta; drive first)
   seq    the probed fits of the entry's fit table, images at three steps (one run per laser delay setting)
   ka     the four known-answer fits: truth image (the fit target), surrogate image and Bmad image of the recovered state
-  share  the reduced fit's Bmad beams re-weighted to a drive charge share of 0.73 (logbook charges), nothing else
-         changed: image error against the measured image and the share of the light above the measured dip
+  share  the reduced fit's Bmad beams re-weighted to a drive charge share (--share-target, default 0.73 = logbook
+         charges), nothing else changed: image error against the measured image and the share of the light above the
+         measured dip
 
   XTCAV_TWOBUNCH_ROOT=<twobunch>/.worktrees/stageG_mfff CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 XTCAV_ROWFIT_WORKERS=6 \\
     PYTHONPATH=$PWD/src python scripts/stageG_notebook_1122_render.py [--stages main,seq,ka]
@@ -153,7 +154,7 @@ def stage_share(target=0.73):
     out = {"target_share": target, "n": len(rows), "medians": {k: med(k) for k in rows[0] if k not in ("run", "step")},
            "paired_tv_reweighted_minus_fitted": {"mean": float(d.mean()), "ci95_runs_resampled": [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))],
                                                  "steps_better": int((d < 0).sum())}, "rows": rows}
-    (OUT / "share.json").write_text(json.dumps(out, indent=1))
+    (OUT / ("share.json" if target == 0.73 else f"share_{target:.2f}.json")).write_text(json.dumps(out, indent=1))
     print({k: v for k, v in out.items() if k != "rows"}, flush=True)
     del m
     torch.cuda.empty_cache()
@@ -162,6 +163,7 @@ def stage_share(target=0.73):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stages", default="main,seq,ka")
+    ap.add_argument("--share-target", type=float, default=0.73, help="drive charge share of the re-weighted Bmad beams (stage share)")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     for st in a.stages.split(","):
@@ -172,7 +174,7 @@ def main():
         elif st == "ka":
             stage_few("ka", KA)
         elif st == "share":
-            stage_share()
+            stage_share(a.share_target)
         print("done", st, flush=True)
 
 
