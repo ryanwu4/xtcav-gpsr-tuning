@@ -159,6 +159,12 @@ SMOKE = False                     # --smoke: only steps inside the current model
 # readbacks (run median of KLYS:LI11:{11,21}:FB:FAST_PACT, E331's source) instead of the D3 values (L2 references from
 # the old-frame fits; L1 -23.70 / -26.0 / -20.0, two of them the logbook's). From the three DAQ files, 11-22
 # (docs/stageG_log.md). The dict is stored with the fit (session_priors.e300_peg), which rebuilds it.
+SIGMA_OVERRIDE = {}               # --sigma SESSION KEY VALUE: a session's prior width of a surrogate input (E300 11-22: delay 1 ps,
+#                                   drive fraction 0.05)
+BOX_BOUNDS = set()                # --box-bounds SESSION: every fitted input's range ends at the surrogate's box as seen from the
+#                                   session's own base row (the default ranges are measured from the bundle baseline, which
+#                                   only matters when a base value sits within the limits' reach of the box: E300's drive
+#                                   fraction 0.65 and solenoid readback)
 BASE_OVERRIDE = {}                # --base SESSION KEY VALUE: a session's base-row value (= prior centre) of a surrogate input, set
 #                                   after everything else (E300 11-22: charge, solenoid, ... at its own DAQ readbacks)
 E300_PEG = {}
@@ -375,16 +381,17 @@ def fit_knob_names(keys):
     return [k for k in names if k not in FREEZE_KNOBS]
 
 
-def center_bounds(s, base):
+def center_bounds(s, base, every=False):
     """Pulse-length bounds about the session's own centre (base row), so u = base + delta spans exactly the box
-    (subset_setup bounds about the bundle baseline: E331's centre would sit 0.07 ps above its lower wall)."""
+    (subset_setup bounds about the bundle baseline: E331's centre would sit 0.07 ps above its lower wall).
+    every (--box-bounds): the same for every fitted input, from the rows' smallest / largest base value."""
     f = float(s.bound_norm[0]) / 0.5
     lo, hi = s.bound_lo.clone(), s.bound_hi.clone()
-    for k in (SIGT_W, SIGT_D):
+    for k in (s.fit_knobs if every else (SIGT_W, SIGT_D)):
         if k in s.fit_knobs:
             j = s.fit_knobs.index(k)
-            u = float(base[0, s.knob_index[j]])
-            lo[j], hi[j] = f * u, f * (1.0 - u)
+            u = base[:, s.knob_index[j]]
+            lo[j], hi[j] = f * float(u.min()), f * (1.0 - float(u.max()))
     s.bound_lo, s.bound_hi = lo, hi
     return s
 
@@ -410,7 +417,9 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
     cfg_s = cfg_d2
     if is_mfff(s_setup.norm):          # Stage G: per-session S20 prior widths
         cfg_s = {**cfg_d2, "sigma_phys": {**cfg_d2["sigma_phys"], **{k: sg for k, (_, sg) in S20[sname]["cnf"].items()}}}
-    s = center_bounds(subset_setup(s_setup, names, cfg_s), base)
+    if sname in SIGMA_OVERRIDE:
+        cfg_s = {**cfg_s, "sigma_phys": {**cfg_s["sigma_phys"], **SIGMA_OVERRIDE[sname]}}
+    s = center_bounds(subset_setup(s_setup, names, cfg_s), base, every=sname in BOX_BOUNDS)
     if sname in HARD_SIGMA:
         s = hard_bounds(s, HARD_SIGMA[sname], EFB_SIGMA)
     if sname in HARD_SIGMA_INPUTS:
@@ -734,6 +743,8 @@ def configure_from_fit(d):
     E331_DELAY.clear(), E331_DELAY.update(sp.get("e331_delay", {}))
     E300_PEG.clear(), E300_PEG.update(sp.get("e300_peg", {}))
     BASE_OVERRIDE.clear(), BASE_OVERRIDE.update(sp.get("base_override", {}))
+    SIGMA_OVERRIDE.clear(), SIGMA_OVERRIDE.update(sp.get("sigma_override", {}))
+    BOX_BOUNDS.clear(), BOX_BOUNDS.update(sp.get("box_bounds", []))
     for k, v in sp.get("pulse_lengths_ps", {}).get("centre_W_D", {}).items():
         SIGT_CENTRE_PS[k] = tuple(v)
     EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
@@ -887,7 +898,14 @@ def main():
                     help="centres of the witness / drive laser pulse lengths of a session (default SIGT_CENTRE_PS)")
     ap.add_argument("--base", nargs=3, action="append", default=[], metavar=("SESSION", "KEY", "VALUE"),
                     help="base-row value (prior centre) of a surrogate input for a session, in the input's own units")
+    ap.add_argument("--sigma", nargs=3, action="append", default=[], metavar=("SESSION", "KEY", "VALUE"),
+                    help="prior width of a surrogate input for a session, in the input's own units")
+    ap.add_argument("--box-bounds", action="append", default=[], metavar="SESSION",
+                    help="ranges of every fitted input end at the surrogate's box as seen from the session's base row")
     args = ap.parse_args()
+    for sn, k, v in args.sigma:
+        SIGMA_OVERRIDE.setdefault(sn, {})[k] = float(v)
+    BOX_BOUNDS.update(args.box_bounds)
     for sn, k, v in args.base:
         BASE_OVERRIDE.setdefault(sn, {})[k] = float(v)
     if args.e300_bc14_peg:
@@ -943,7 +961,8 @@ def main():
                               "gain_sigma": GAIN_SIGMA, "gain_centre": GAIN_CENTRE, "q6e_kG": Q6E_KG,
                               "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
                               "hard_sigma_inputs": HARD_SIGMA_INPUTS,
-                              "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY, "e300_peg": E300_PEG, "base_override": BASE_OVERRIDE,
+                              "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY, "e300_peg": E300_PEG, "base_override": BASE_OVERRIDE, "sigma_override": SIGMA_OVERRIDE,
+                              "box_bounds": sorted(BOX_BOUNDS),
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
