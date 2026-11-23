@@ -1618,3 +1618,10 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Per-day inputs as in the first bound fit:** E331 drive fraction -1.97, solenoid -1.96, drive pulse length -1.93, delay -1.51; E300 drive fraction +1.32, solenoid +0.93. Session offsets: E300 L1 +1.77, L2 -1.45, streak -5.6 %; E331 L1 +0.58, L2 +1.97, streak -9.7 %. E300's L2 at the plateau centre -34.30 / -34.27 / -33.86. Streaked blur 2.48, 4.24 px.
 - **Timing:** the E331 half probes take 1.4 h (237 rows), not 3 h; the chain's last two probes should end around 10:15, the E300 input swap probe around 11:30.
 
+## 11-23 07:53 Bmad on the E331 half of the bound fit
+
+- **Result (s2e_efb_probe_E331_joint_bound, 237 rows, scored 07:53):** Bmad against the measured images 0.730, against 0.748 at the standing full fit (paired -0.027 [-0.034, -0.008]) and 0.699 at the standing reduced fit; surrogate against measured 0.629 (0.657); surrogate against Bmad 0.399 (0.400); Bmad's separation over the measured one 1.05 (1.00).
+- **Against the separate fit's E331 half, on its 83 rows:** Bmad 0.734 against 0.714 in the medians, paired difference +0.006 [-0.002, +0.016]; surrogate against measured 0.650 against 0.622; surrogate against Bmad 0.407 against 0.374; separation 1.05 against 1.04.
+- **Reading:** in Bmad, binding E331's machine state to E300's (sextupole strengths at the 04-15 readbacks included) costs between nothing and 0.016, less than the surrogate shows on the same rows (+0.028 in the medians). With E300 (+0.011 in Bmad, +0.027 in the surrogate): one bound machine state for both days costs about 0.01 in Bmad's image distance in either session, which is small against the 0.08 that fitting on costs E300 and against the run-to-run spread (0.5 to 0.9).
+- Bmad on the third fit's halves tracking since 07:53 (E300 first).
+
