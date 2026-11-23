@@ -1465,3 +1465,8 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 
 - Ryan: "delete the detail folder." Deleted lab-notebook/claude/analyses/2026-11-18_fit-assumptions-register_detail/ (the index and the seven review-agent inventories of 11-18, 540 KB) after checking that the copy in results/stageG/register_backup_1122/ is identical (diff -rq, 8 files). The copy stays there, outside the notebook, with the pre-rewrite front page.
 - References updated: the register page (no links into the folder left; the list-C pointer and the entry ids now name the copy), the notebook entry's reference line, the status page. The register is one page now.
+
+## 11-22 18:26 untracked files: results/stageG ignored (Ryan)
+
+- Ryan: "Cna you clean up the git repo for the xtcav repo? there's many untracked files currently". All 631 untracked files were under results/stageG (291 logs, 103 npz, 94 txt reports, 59 py and 9 sh working scripts of the review / analysis agents and my 11-18 helpers in anchor/figs, 9 md of the register backup, Impact-T inputs of the gun-phase test); the json / png / h5 there were already covered by the general rules. Nothing under results/stageG was ever tracked, and the standing rule is that results stay out of git, so one rule was added to .gitignore (results/stageG/, dbd0341). Nothing deleted or moved; 3.4 GB stays on disk. Working tree clean.
+- Not done, for Ryan to say: the agents' scripts (witness curvature, gun phase, the 11-10 review) and my anchor/figs helpers exist only in that folder, unversioned as before.
