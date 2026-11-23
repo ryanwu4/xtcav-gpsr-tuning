@@ -22,6 +22,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_stageE_fit as F  # noqa: E402
+from stageF_make_bmad_probe import fit_session  # noqa: E402
 from stageG_e331_jacobian import set_ff_pull, set_pull  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
@@ -37,7 +38,7 @@ def main():
     a = ap.parse_args()
     d = json.loads((REPO / a.fit).read_text())
     F.configure_from_fit(d)
-    cfg, _, models, tgts, _, _ = F.make_models(["E331"], "A", "win", "cuda")
+    cfg, _, models, tgts, _, _ = F.make_models([fit_session(REPO / a.fit)], "A", "win", "cuda")
     F.load_state(models, min(d["fits"], key=lambda q: q["final_img_loss"])["state"])
     m = models[0]
     names, p = F.input_pulls(m)

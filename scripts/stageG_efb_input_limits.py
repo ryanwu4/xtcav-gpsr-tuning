@@ -32,16 +32,17 @@ def main():
     d = json.loads(Path(a.fit_json).read_text())
     F.configure_from_fit(d)
     fitted = min(d["fits"], key=lambda q: q["final_img_loss"]) if d.get("fits") else None
-    pulls = fitted["pulls"]["E331"] if fitted else {}
-    ffv = fitted.get("ff", {}).get("E331", {}) if fitted else {}
+    ses = d.get("sessions", ["E331"])[0]                    # the session of a single-session fit
+    pulls = fitted["pulls"][ses] if fitted else {}
+    ffv = fitted.get("ff", {}).get(ses, {}) if fitted else {}
     if a.hard_sigma_inputs is not None:
-        F.HARD_SIGMA_INPUTS["E331"] = a.hard_sigma_inputs
+        F.HARD_SIGMA_INPUTS[ses] = a.hard_sigma_inputs
     F.N_PARTICLES = 2048
-    _, _, models, _, _, _ = F.make_models(["E331"], "A", "win", "cuda")
+    _, _, models, _, _, _ = F.make_models([ses], "A", "win", "cuda")
     m = models[0]
     s, norm = m.s, m.s.norm
     lo_box, hi_box = np.array(norm["knob_low"], float), np.array(norm["knob_high"], float)
-    lines = [f"{d['tag']}: limits on the fitted machine inputs" + (f" with --hard-sigma-inputs E331 {a.hard_sigma_inputs:g}" if a.hard_sigma_inputs is not None else " as fitted")
+    lines = [f"{d['tag']}: limits on the fitted machine inputs" + (f" with --hard-sigma-inputs {ses} {a.hard_sigma_inputs:g}" if a.hard_sigma_inputs is not None else " as fitted")
              + f" (hard_sigma {F.HARD_SIGMA}, hard_sigma_inputs {F.HARD_SIGMA_INPUTS})",
              "side set by: s = prior-sigma limit, b = the bound about the bundle baseline (box). 'OUT' = the reachable range leaves the training box.",
              f"{'input':46s} {'box low':>11s} {'box high':>11s} {'centre':>11s} {'sigma':>10s} {'limit low':>11s} {'limit high':>11s} set  n_sig lo/hi  {'fitted':>11s}  pull"]
@@ -56,7 +57,7 @@ def main():
         out = (u0 - bl < -1e-9) or (u1 + bh > 1 + 1e-9)
         n_out += out
         nl, nh = bl / sg, bh / sg
-        hs = F.HARD_SIGMA_INPUTS.get("E331", F.HARD_SIGMA.get("E331") if k in F.EFB_SIGMA else None)
+        hs = F.HARD_SIGMA_INPUTS.get(ses, F.HARD_SIGMA.get(ses) if k in F.EFB_SIGMA else None)
         sides = "".join("s" if hs is not None and abs(n - hs) < 1e-6 else "b" for n in (nl, nh))
         centre = f"{phys(u0):11.5g}" if u1 - u0 < 1e-9 else f"{phys(u0):.4g}..{phys(u1):.4g}"
         fit_txt = ""

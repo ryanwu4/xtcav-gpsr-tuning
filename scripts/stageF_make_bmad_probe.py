@@ -44,13 +44,21 @@ def reset(m):
             p.zero_()
 
 
+def fit_session(fit_json):
+    """The session of a single-session fit JSON (fit files before 11-22 do not name it: E331)."""
+    d = json.loads(Path(fit_json).read_text())
+    ses = d.get("sessions", ["E331"])
+    assert len(ses) == 1, f"{fit_json}: a single-session fit is needed, got {ses}"
+    return ses[0]
+
+
 @torch.no_grad()
 def point_rows(fit_json, state):
-    """[(run, step, scan_deg, {knob: physical})] at the fitted-window steps of the streaked E331 runs."""
+    """[(run, step, scan_deg, {knob: physical})] at the fitted-window steps of the fit's streaked runs."""
     d = json.loads(Path(fit_json).read_text())
-    assert d["sessions"] == ["E331"], "an E331 single-session fit"
+    ses = fit_session(fit_json)
     F.configure_from_fit(d)
-    _, _, models, _, metas, runs_of = F.make_models(["E331"], "A", "win", "cpu")
+    _, _, models, _, metas, runs_of = F.make_models([ses], "A", "win", "cpu")
     F.load_state(models, min(d["fits"], key=lambda q: q["final_img_loss"])["state"])
     m, meta = models[0], metas[0]
     if state == "reset":

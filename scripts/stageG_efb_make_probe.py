@@ -1,4 +1,4 @@
-"""Bmad probe of fitted E331 states in the energy-feedback frame: as stageF_make_bmad_probe.py (same points, rows and
+"""Bmad probe of fitted states of one session (E331, or E300 since 11-22) in the energy-feedback frame: as stageF_make_bmad_probe.py (same points, rows and
 common random numbers per (run, step)), but with the stage-2 batches' set-up and row format (Bmad 20261023 clean env,
 cavity feedback on the design reference, single pass, 320 CSR bins; 13 injector inputs, 22 linac / BC20 inputs incl. the
 BC14 / BC20 setpoint offsets, right sextupoles as their own strengths, and the 7 FF settings of the fit).
@@ -20,7 +20,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_stageE_fit as F  # noqa: E402
-from stageF_make_bmad_probe import point_rows  # noqa: E402
+from stageF_make_bmad_probe import fit_session, point_rows  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 TB = REPO.parent / "twobunch-s2e-rl"
@@ -40,7 +40,10 @@ def main():
         sys.exit(f"{out} exists; pick a new --name")
     template = json.loads((BATCH / "manifest.json").read_text())[0]
     ikeys, lkeys = list(template["injector"]), list(template["knobs"])
-    windows = sorted((r["run"], s) for r in F.SESSIONS["E331"]() if not r["off_only"] for s in r["window"])
+    ses = {fit_session(f) for _, f, _ in a.point}
+    assert len(ses) == 1, f"the points mix sessions: {ses}"
+    F.configure_from_fit(json.loads(Path(a.point[0][1]).read_text()))      # the fit's own windows (E300: its window file)
+    windows = sorted((r["run"], s) for r in F.SESSIONS[ses.pop()]() if not r["off_only"] for s in r["window"])
     linac_id = {k: j for j, k in enumerate(windows)}
     rows, probe, inj_tags = [], {"points": {}, "rows": []}, {}
     for tag, fit_json, state in a.point:

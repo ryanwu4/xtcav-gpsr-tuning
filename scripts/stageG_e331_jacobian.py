@@ -1,4 +1,6 @@
 """Stage G identifiability study (Ryan 11-08): which directions of the machine inputs do the E331 images pin down?
+(Since 11-22 for the session of any single-session fit; a session with both streak signs per step, E300, enters with
+both images of each row.)
 
 Central finite differences of the fit's own E331 images (from-scratch MFFF model, the streak-bounded E331 fit's
 configuration) at its prior state (stageF_make_bmad_probe.reset: input pulls, per-run L2 / L1 shifts and scan gains
@@ -25,7 +27,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import run_stageE_fit as F  # noqa: E402
-from stageF_make_bmad_probe import reset  # noqa: E402
+from stageF_make_bmad_probe import fit_session, reset  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "results" / "stageG" / "identifiability"
@@ -56,7 +58,7 @@ def images(m, slots, rows, chunk, ds=2):
         r = rows[lo:lo + chunk]
         imgs, _, off = m.forward_full(rows=r)
         for k, i in enumerate(r):
-            im = off[k] if slots[i] < 0 else imgs[slots[i], k]
+            im = off[k] if not slots[i] else torch.cat([imgs[s, k] for s in slots[i]], 0)
             out.append(im[::ds, ::ds].reshape(-1))
     return torch.stack(out).float().cpu()                      # (len(rows), npix)
 
@@ -74,7 +76,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     d = json.loads((REPO / a.fit).read_text())
     F.configure_from_fit(d)
-    _, _, models, tgts, metas, runs_of = F.make_models(["E331"], "A", "win", "cuda")
+    _, _, models, tgts, metas, runs_of = F.make_models([fit_session(REPO / a.fit)], "A", "win", "cuda")
     F.load_state(models, min(d["fits"], key=lambda q: q["final_img_loss"])["state"])
     m, t = models[0], tgts[0]
     if a.state == "reset":
@@ -82,7 +84,8 @@ def main():
             reset(m)
     B = m.base.shape[0]
     has = (t["images"].sum(dim=(-2, -1)) > 0)                   # (2, B)
-    slots = [int(torch.nonzero(has[:, i])[0]) if bool(has[:, i].any()) else -1 for i in range(B)]
+    slots = [[int(s) for s in torch.nonzero(has[:, i]).flatten()] for i in range(B)]      # [] = TCAV-off row
+    assert len({len(s) for s in slots if s}) <= 1, "rows with one and with two streaked targets in one session"
     run_idx = m.run_idx.cpu().numpy() if hasattr(m, "run_idx") and m.run_idx is not None else np.zeros(B, int)
     all_rows = list(range(B))
     t0 = time.time()
