@@ -5,7 +5,8 @@ voltage from its own calibration, vertical image scale, and per-run L1 / L2 refe
 gain); the models share parameter TENSORS according to the variant (Ryan, 2026-11-02):
 
   A  one machine state: all 31 machine knobs shared, except per session the cathode charge and
-     the laser-delay offset (attach_session_knobs); image blur and the FF quad trims shared
+     the laser-delay offset (attach_session_knobs; Stage F: the two pulse lengths as well; further
+     inputs with --session-knobs); image blur and the FF quad trims shared
   B  separate machine states: every machine knob per session; only the image blur shared
      (the "model-error" term)
 
@@ -57,6 +58,8 @@ SIGT_W, SIGT_D = "distgen:t_dist:dists:d1:sigma_t:value", "distgen:t_dist:dists:
 SIGT_CENTRE_PS = {"E300": (1.17, 1.17), "E331": (1.86, 2.24)}
 SIGT_SIGMA_PS = 0.3
 SESSION_KNOBS_A = (CHARGE_KEY, DELAY_KEY, SIGT_W, SIGT_D)
+SESSION_KNOBS_EXTRA = []          # --session-knobs KEY ...: further inputs a variant A fit keeps per session (11-23: drive
+#                                   fraction and solenoid; session_priors.session_knobs)
 E331_CAL_SCALED = 14.19           # logbook 05-01 07:52 (1035 um/deg)
 E331_CHARGE_PC = 2150.0           # injector toroids (1.31x E300's 1.63 nC)
 SPECTROMETER = ("Q0DkG", "Q1DkG", "Q2DkG")
@@ -507,7 +510,9 @@ def tie(models, variant):
         if variant == "A":
             m.delta_raw, m.dtr = m0.delta_raw, m0.dtr
     if len(models) > 1 and variant == "A":
-        mask = [n in SESSION_KNOBS_A for n in names]
+        own = set(SESSION_KNOBS_A) | set(SESSION_KNOBS_EXTRA)
+        assert set(SESSION_KNOBS_EXTRA) <= set(names), f"--session-knobs not fitted inputs: {sorted(set(SESSION_KNOBS_EXTRA) - set(names))}"
+        mask = [n in own for n in names]
         for m in models:
             m.attach_session_knobs(mask)
 
@@ -745,6 +750,7 @@ def configure_from_fit(d):
     BASE_OVERRIDE.clear(), BASE_OVERRIDE.update(sp.get("base_override", {}))
     SIGMA_OVERRIDE.clear(), SIGMA_OVERRIDE.update(sp.get("sigma_override", {}))
     BOX_BOUNDS.clear(), BOX_BOUNDS.update(sp.get("box_bounds", []))
+    SESSION_KNOBS_EXTRA[:] = sp.get("session_knobs", [])
     for k, v in sp.get("pulse_lengths_ps", {}).get("centre_W_D", {}).items():
         SIGT_CENTRE_PS[k] = tuple(v)
     EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
@@ -902,7 +908,10 @@ def main():
                     help="prior width of a surrogate input for a session, in the input's own units")
     ap.add_argument("--box-bounds", action="append", default=[], metavar="SESSION",
                     help="ranges of every fitted input end at the surrogate's box as seen from the session's base row")
+    ap.add_argument("--session-knobs", nargs="+", default=[], metavar="KEY",
+                    help="variant A: surrogate inputs kept per session besides charge, delay and the two pulse lengths")
     args = ap.parse_args()
+    SESSION_KNOBS_EXTRA[:] = args.session_knobs
     for sn, k, v in args.sigma:
         SIGMA_OVERRIDE.setdefault(sn, {})[k] = float(v)
     BOX_BOUNDS.update(args.box_bounds)
@@ -962,7 +971,7 @@ def main():
                               "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
                               "hard_sigma_inputs": HARD_SIGMA_INPUTS,
                               "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY, "e300_peg": E300_PEG, "base_override": BASE_OVERRIDE, "sigma_override": SIGMA_OVERRIDE,
-                              "box_bounds": sorted(BOX_BOUNDS),
+                              "box_bounds": sorted(BOX_BOUNDS), "session_knobs": list(SESSION_KNOBS_EXTRA),
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
@@ -974,8 +983,10 @@ def main():
     for s in range(args.seed0, args.seed0 + args.restarts):
         cfg, cfg_d2, models, tgts, metas, runs_of = make_models(args.sessions, args.variant, "win", device, seed=s)
         if args.init_state and s == args.seed0:
-            assert len(models) == 1 or args.variant == "B", "--init-state: one session or variant B"
-            load_state(models, init_states(args.init_state))
+            st0 = init_states(args.init_state)
+            assert len(models) == 1 or args.variant == "B" or all("delta_sess_raw" in q for q in st0), \
+                "--init-state: one session, variant B, or states written for a bound fit (stageG_joint_start.py)"
+            load_state(models, st0)
             init_gains(models, args.init_state)
         elif s:
             jitter(models, np.random.default_rng(1000 + s), args.variant)
