@@ -34,3 +34,8 @@ results/stageF/energy_lobes/
 results/stageD2/*/targets_rowref_clean_settle1.npz
 results/stageD3/*/targets_rowref_clean_settle1.npz
 results/stageE/*/targets_rowref_clean_streak0.6.npz
+# Stage G: everything under results/stageG is generated or a local working copy and stays on disk only: job, chain and
+# queue logs, Bmad-probe reports and fit comparisons, sensitivity results, known-answer targets (3 GB), figure caches,
+# the review and analysis agents' working scripts and tables, and the backup of the assumptions register (11-22).
+# Scripts are tracked in scripts/, the record in docs/stageG_log.md and docs/stageG_status.md.
+results/stageG/
