@@ -1603,3 +1603,9 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Bmad on the E331 half of the separate fit (s2e_efb_probe_E331_joint_separate_every3, 83 rows, scored 05:07; scripts/stageG_probe_compare.py --common):** Bmad against the measured images 0.714 against 0.731 at the standing fit on the same rows, paired difference -0.026 [-0.031, -0.022]; surrogate against measured 0.622 against 0.656; surrogate against Bmad 0.374 against 0.400; Bmad's separation over the measured one 1.04 against 0.99. So for E331 the gain from fitting on is real in Bmad (about three quarters of what the surrogate shows), the opposite of E300, where fitting on is worse in Bmad.
 - **Next:** bound fit with the sextupole strengths per day running since 05:39; Bmad on the bound fit's E300 half tracking since 05:39, then its E331 half (237 rows).
 
+## 11-23 06:18 Bmad on the E300 half of the bound fit
+
+- **Result (s2e_efb_probe_E300_joint_bound, 48 rows, scored 06:17):** Bmad against the measured images 0.836 (runs 0.787 / 0.630 / 0.883), against 0.824 at the separate fit's E300 half (0.763 / 0.601 / 0.870): paired difference +0.011 [+0.009, +0.014]. Surrogate against measured 0.562 against 0.535 (+0.027); surrogate against Bmad 0.627 against 0.605; Bmad's separation over the measured one 0.98 in both.
+- **Reading:** binding costs E300 about 0.01 in Bmad, less than half of what the surrogate shows (+0.027). Both joint halves are 0.08-0.09 worse in Bmad than the E300-alone full fit (0.742); that larger step is the drift from fitting on (log 04:16), not the binding.
+- Bmad on the bound fit's E331 half (237 rows) tracking since 06:17.
+
