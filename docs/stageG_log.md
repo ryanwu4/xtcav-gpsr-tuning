@@ -1663,3 +1663,26 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Paired, third fit against the others:** against the first bound fit -0.019 [-0.022, -0.016] (237 rows); against the separate fit's half +0.001 [-0.004, +0.002] (83 rows); against the standing full fit -0.034 [-0.038, -0.027].
 - **Reading, E331:** binding its sextupole strengths to the 04-15 readbacks costs 0.019 in Bmad (surrogate 0.013); binding everything else on the bound list costs nothing (+0.001; surrogate +0.002). With its own strengths the bound state is as good in Bmad as the standing reduced fit (+0.008) and better than the standing full fit.
 - **Both days, the third joint fit:** E300 0.772 in Bmad against 0.742 at its best single-day state (+0.032); E331 0.705 against 0.699 (+0.008). One machine state for both days, with the sextupole strengths per day and the per-day list (charge, delay, pulse lengths, drive fraction, solenoid), reproduces each day in Bmad within 0.03 of the best single-day state, and it is the best joint state of the three for both days. The surrogate's image distances rank the three joint fits differently for E300 (separate best), so the ranking rests on Bmad.
+
+## 11-23 10:09 Final-focus stretch excluded as the place where Bmad and the fit part at E300 (no tracking)
+
+- **Why:** over the five E300 states, Q3FF and Q4FF followed the Bmad order (entry 09:44). The fit tracks the stretch MFFF -> XTCAVF (Q5FF / Q4FF / Q3FF, four correctors) in Cheetah; a Bmad probe tracks it in Bmad, and every probe row also has Bmad's beam at MFFF. scripts/stageG_ff_stretch_check.py puts that MFFF beam through the fit's Cheetah stretch and the same screen path as the scorer; scripts/stageG_ff_stretch_runs.sh ran it on the five E300 probes (48 rows each, GPU 0, 20 min in all; results/stageG/ff_stretch/, log results/stageG/logs/ff_stretch_runs.log). The assistant's addition, read-only.
+- **The stretch is the same in Cheetah and Bmad:** from the same MFFF beam the two images differ by less than 1e-5 in image distance, in all five states. The scorer's numbers are reproduced (0.742 / 0.894 / 0.824 / 0.836 / 0.772). So the whole surrogate-against-Bmad distance (0.49 to 0.70) is the surrogate's beam at MFFF against Bmad's.
+- **Exchanges between the full fit (A) and the reduced fit (B), Bmad against the measured images (median, 48 rows):**
+
+| Bmad beams at MFFF | stretch settings | calibration, blur | Bmad-measured |
+|---|---|---|---|
+| A | A | A | 0.742 |
+| A | B | A | 0.746 |
+| A | A with Q3FF, Q4FF or Q5FF from B | A | 0.742 each |
+| A | A with the four correctors from B | A | 0.744 |
+| A (at XTCAVF) | A | B | 0.741 |
+| A | B | B | 0.744 |
+| B | B | B | 0.894 |
+| B (at XTCAVF) | B | A | 0.896 |
+| B | A | B | 0.853 |
+| B | A | A | 0.855 |
+
+- **Reading:** the image-side calibration (streak, blur, energy axis) carries nothing (0.741 against 0.742; 0.896 against 0.894). The stretch settings carry nothing at the full fit's beams (+0.004) and 0.04 of the 0.15 at the reduced fit's beams. The beams at MFFF carry the rest: +0.11 with the full fit's stretch settings and calibration. So Bmad's difference between the two states is made ahead of MFFF, by the machine inputs of the surrogate or the per-run settings (scan gains, L2 references, session offsets), which is what the input swap probe separates (tracking since 10:00). The order of Q3FF and Q4FF over the five states (entry 09:44) is not the cause.
+- **Joint halves with the full fit's stretch settings:** separate 0.824 -> 0.823, first bound fit 0.836 -> 0.858, third joint fit 0.772 -> 0.782: no gain from the full fit's settings there either.
+- **Surrogate with the other fit's stretch settings:** 0.544 -> 0.573 (A with B's), 0.545 -> 0.576 (B with A's): the surrogate's images do depend on the correctors (0.03), Bmad's at A's beams do not (0.002).
