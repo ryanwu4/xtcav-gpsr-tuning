@@ -1646,3 +1646,20 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Reading:** the third joint fit's E300 state is the best of the four fitted-on states in Bmad, 0.03 from the full fit, although E300's surrogate distance is 0.018 worse than in the separate fit. So in Bmad, a machine state bound to E331's is not worse for E300 than its own separate state; the order is set by where the fit drifted, and the surrogate does not see it (surrogate-measured 0.54 to 0.56 in all five states, surrogate-Bmad 0.49 to 0.70).
 - **What this says about the drifted inputs:** L0AF phase (+0.32) and solenoid (+0.93) in the third fit are at their drifted values, so they do not carry the Bmad difference by themselves. Two inputs follow the Bmad order over the five states: Q4FF (-0.89, -0.46, -0.16, -0.20, +0.13 in the table's order) and the BC14 energy setpoint offset (+0.98, +0.83, +0.64, +0.26, +0.46). The first bound fit against the third differs in the sextupole strengths (S1EL -1.14 against +0.19, S2EL -0.48 against +1.62, right-side differences -0.66 / -0.68 against +0.33 / +1.54), the BC14 offset (+0.26 against +0.83) and Q4FF / Q3FF. The input swap probe (queued behind the chain) has Q4FF and the BC14 offset in one point ("rest"); if that point carries the difference it needs splitting.
 - Bmad on the third fit's E331 half at 221 of 237 rows at 09:44; chain end about 10:05, the input swap probe then about 11:15.
+
+## 11-23 10:01 Joint chain ended; Bmad on the E331 half of the third joint fit
+
+- **Chain ended 10:00** (three fits, five Bmad probes of its halves; the sixth, fit 1's E331 half, by scripts/stageG_joint_separate_e331_probe.sh). The E300 input swap probe started tracking at 10:00 (150 rows).
+- **Result (s2e_efb_probe_E331_joint_bound_sext, 237 rows, scored 10:00):** Bmad against the measured images 0.705, surrogate against measured 0.610, surrogate against Bmad 0.359, separation over the measured one 1.03.
+
+| E331 state | Bmad-measured | surrogate-measured | surrogate-Bmad | paired against the standing reduced fit |
+|---|---|---|---|---|
+| standing reduced fit | 0.699 | 0.650 | 0.361 | - |
+| third joint fit (bound, sextupole strengths per day) | 0.705 | 0.610 | 0.359 | +0.008 [+0.000, +0.014] |
+| first bound fit | 0.730 | 0.629 | 0.399 | +0.025 [+0.018, +0.028] |
+| standing full fit | 0.748 | 0.657 | 0.400 | +0.047 [+0.041, +0.053] |
+| separate joint fit (83 rows; reduced fit on them 0.690) | 0.714 | 0.622 | 0.374 | +0.008 [-0.004, +0.019] |
+
+- **Paired, third fit against the others:** against the first bound fit -0.019 [-0.022, -0.016] (237 rows); against the separate fit's half +0.001 [-0.004, +0.002] (83 rows); against the standing full fit -0.034 [-0.038, -0.027].
+- **Reading, E331:** binding its sextupole strengths to the 04-15 readbacks costs 0.019 in Bmad (surrogate 0.013); binding everything else on the bound list costs nothing (+0.001; surrogate +0.002). With its own strengths the bound state is as good in Bmad as the standing reduced fit (+0.008) and better than the standing full fit.
+- **Both days, the third joint fit:** E300 0.772 in Bmad against 0.742 at its best single-day state (+0.032); E331 0.705 against 0.699 (+0.008). One machine state for both days, with the sextupole strengths per day and the per-day list (charge, delay, pulse lengths, drive fraction, solenoid), reproduces each day in Bmad within 0.03 of the best single-day state, and it is the best joint state of the three for both days. The surrogate's image distances rank the three joint fits differently for E300 (separate best), so the ranking rests on Bmad.
