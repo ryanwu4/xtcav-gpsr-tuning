@@ -60,3 +60,31 @@ Own page for this test, at Ryan's choice (11-22): the Stage G status page and lo
 Filled in as the runs finish. The full table is `results/stageG/latent_test/summary.txt`.
 
 - **11-23 01:13, control (30 more epochs at KL weight 1):** no change from the incumbent. 6D radius from the knobs 5.26 / 5.70 (incumbent 5.28 / 5.75), slice spread 0.81 / 0.76, image error against Bmad 0.407 (0.412), spacing 4.5 µm (4.6). Any change in the KL-weight runs is therefore the KL weight's, not the extra epochs'.
+- **11-23 04:29, step 1 done.** A KL weight of 100 removes the reliance on the latent in 30 epochs: the 6D radius from the knobs falls from 5.28 / 5.75 to 3.85 / 3.90, the level of `c_b3_ema` (3.79 / 3.88). A weight of 10 is too weak (5.05 / 5.46); 1000 gives the same as 100.
+
+| Run (480 held-out rows; drive / witness) | 6D radius from the knobs, median | 90th percentile | With the inferred latent | Latent miss, prior widths |
+|---|---|---|---|---|
+| Incumbent | 5.28 / 5.75 | 6.69 / 7.10 | 3.64 / 3.62 | 1.68 / 1.81 |
+| KL weight 1 (control) | 5.26 / 5.70 | 6.69 / 6.99 | 3.64 / 3.62 | 1.71 / 1.80 |
+| KL weight 10 | 5.05 / 5.46 | 6.30 / 6.65 | 3.65 / 3.63 | 1.00 / 1.04 |
+| KL weight 100 | 3.85 / 3.90 | 4.25 / 4.55 | 3.83 / 3.88 | 0.12 / 0.14 |
+| KL weight 1000 | 3.84 / 3.90 | 4.26 / 4.52 | 3.84 / 3.90 | 0.03 / 0.04 |
+
+- At weight 100 and above the latent carries nothing (the inferred latent sits on the prediction from the knobs, and using it changes the radius by 0.02). The shape it used to carry moved into the part of the flow that reads the knobs, with a small loss: the radius with the inferred latent rises from 3.64 to 3.83.
+- **What it costs (KL weight 100 against the incumbent):**
+
+| Score | Incumbent | KL weight 100 |
+|---|---|---|
+| Slice energy spread ratio, drive / witness | 0.81 / 0.76 | 0.83 / 0.76 |
+| LPS image, wrong-charge share, drive / witness | 0.32 / 0.37 | 0.27 / 0.34 |
+| Image error against Bmad, 237 E331 steps | 0.412 | 0.421 |
+| Spacing error, µm | 4.6 | 4.5 |
+| x offset error, µm | 208 | 202 |
+| x size error, %, drive / witness | 12 / 14 | 12 / 13 |
+| Bunch length error, %, drive / witness | 7 / 6 | 6 / 6 |
+| Core emittance x error, %, drive / witness | 36 / 32 | 39 / 36 |
+| Core emittance y error, %, drive / witness | 35 / 35 | 32 / 39 |
+
+- The costs are in the core emittances (x for both bunches, y for the witness; the surrogate's emittance runs higher, median ratio 1.08 → 1.14 for drive x) and one hundredth in the image error against Bmad. Sizes, spacing, bunch length and slice energy spread do not move; the LPS image improves.
+- **Reading:** the latent was a shortcut, not information the knobs lack. The flow can describe the beam from the knobs alone almost as well as with the inferred latent once the training stops rewarding the latent. Not yet checked on the conformal calibration set (kept out of this test by Ryan's choice).
+- Step 2 (from scratch without the latent) started 04:29; expected done about 18:00.
