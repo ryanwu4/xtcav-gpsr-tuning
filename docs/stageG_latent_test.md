@@ -57,4 +57,6 @@ Own page for this test, at Ryan's choice (11-22): the Stage G status page and lo
 
 ## Results
 
-Filled in as the runs finish.
+Filled in as the runs finish. The full table is `results/stageG/latent_test/summary.txt`.
+
+- **11-23 01:13, control (30 more epochs at KL weight 1):** no change from the incumbent. 6D radius from the knobs 5.26 / 5.70 (incumbent 5.28 / 5.75), slice spread 0.81 / 0.76, image error against Bmad 0.407 (0.412), spacing 4.5 µm (4.6). Any change in the KL-weight runs is therefore the KL weight's, not the extra epochs'.
