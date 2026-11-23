@@ -5,7 +5,11 @@ TCAV sign) present in every probe named, so that a probe of every third step can
 last column gives the paired difference of Bmad's image distance against the first probe (median and its bootstrap
 68 % interval).
 
+A name ending in .json is a result of stageG_ff_stretch_check.py in results/stageG/ff_stretch/ (Bmad's beams with
+exchanged stretch settings or re-weighted charges); its rows are keyed by run and step only.
+
   python scripts/stageG_probe_compare.py s2e_efb_probe_E331_limits_psdl1_gain088 s2e_efb_probe_E331_joint_separate_every3 --common
+  python scripts/stageG_probe_compare.py s2e_efb_probe_E300_e331conv_share_model.json s2e_efb_probe_E300_joint_bound_share_model.json --common
 """
 import argparse
 import json
@@ -18,6 +22,9 @@ COLS = ("tv_bmad_fit", "tv_cnf_fit", "tv_cnf_bmad_fit")
 
 
 def rows(spec):
+    if spec.endswith(".json"):
+        d = json.loads((REPO / "results/stageG/ff_stretch" / spec).read_text())
+        return {(r["run"], r["step"]): {"tv_bmad_fit": r["bmad_meas"], "tv_cnf_fit": r["surr_meas"], "tv_cnf_bmad_fit": r["surr_bmad"]} for r in d["rows"]}
     name, _, point = spec.partition(":")
     d = json.loads((REPO / "data" / name / "score.json").read_text())
     return {(r["run"], r["step"], r["slot"]): r for r in d["rows"] if r.get("point", "fit") == (point or "fit") and r.get("tv_bmad_fit") is not None}
@@ -39,6 +46,8 @@ def main():
     ap.add_argument("--common", action="store_true")
     a = ap.parse_args()
     P = {n: rows(n) for n in a.probes}
+    if any(n.endswith(".json") for n in P):                       # stretch-check rows have no TCAV sign: key every probe by run and step
+        P = {n: {k[:2]: v for k, v in p.items()} for n, p in P.items()}
     keys = set.intersection(*(set(p) for p in P.values())) if a.common else None
     rng = np.random.default_rng(0)
     print(f"{'probe':58s} {'rows':>4s} {'Bmad-meas':>9s} {'surr-meas':>9s} {'surr-Bmad':>9s} {'sep B/meas':>10s}  per run Bmad-meas" + ("   paired vs first" if a.common else ""))

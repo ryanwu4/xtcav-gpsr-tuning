@@ -1709,3 +1709,19 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
   - The images fit a drive charge share of 0.72 (parabola through 0.70 / 0.72 / 0.74: 0.718), which is the logbook's 0.72 for 04-15. The earlier line "E300 fits a share of 0.775 against the logbook's 0.72" was the defect: 0.72 is what the fit's model renders, 0.775 what Bmad makes of the same inputs.
   - A re-weighting leaves out what another split does to wakes and compression; a tracked check needs the drive-fraction input lowered so that the simulation's share is 0.72 (input 0.657 at the full fit's pulse lengths).
 - **Consequences, nothing applied:** (1) every Bmad comparison between E300 states of this night compared different shares; they are being redone at the fit's own share per row (scripts/stageG_share_model_runs.sh, running, E331's five states included). (2) The charge-model correction (the share from heights and lengths in the fit's model, prior on the share) is Ryan's open decision of item 1; this is its evidence.
+
+## 11-23 10:36 The five E300 states in Bmad at the fit's own charge share; tracked check queued
+
+- **Method:** Bmad's beams of each state re-weighted, row by row, to the drive charge share of the fit's own beam of that row (stageG_ff_stretch_check.py --share model; 0.715 to 0.724), same screen path; compared with scripts/stageG_probe_compare.py NAME_share_model.json ... --common (it now reads these results). 48 rows per state.
+
+| E300 state | Bmad-measured as tracked (its share) | Bmad-measured at the fit's share | surrogate-measured | surrogate-Bmad at the fit's share | paired against the full fit |
+|---|---|---|---|---|---|
+| full fit alone | 0.742 (0.775) | 0.544 | 0.544 | 0.200 | - |
+| reduced fit | 0.894 (0.803) | 0.539 | 0.545 | 0.203 | -0.005 [-0.008, -0.003] |
+| separate joint fit | 0.824 (0.794) | 0.553 | 0.535 | 0.199 | +0.008 [+0.004, +0.011] |
+| first bound fit | 0.836 (0.786) | 0.566 | 0.562 | 0.199 | +0.021 [+0.018, +0.024] |
+| third joint fit (sextupole strengths per day) | 0.772 (0.777) | 0.564 | 0.559 | 0.195 | +0.015 [+0.014, +0.017] |
+
+- **Cost of binding for E300 in Bmad, at the fit's share (paired against the separate joint fit's half):** first bound fit +0.019 [+0.014, +0.023] (runs 0.566 / 0.538 / 0.584 against 0.568 / 0.511 / 0.545), third joint fit +0.012 [+0.007, +0.015]. The surrogate has +0.025 and +0.018 on the fitted steps. **This replaces the 06:18 number (+0.011, bound against separate as tracked), which compared states at different shares (0.786 against 0.794), and the 09:44 reading that the third joint fit's E300 state is the best fitted-on state (it has the lowest share of the fitted-on states, 0.777).**
+- **Reading:** with the charges as the fit has them, Bmad and the surrogate agree on every E300 state: Bmad's distance to the measured images is within 0.02 of the surrogate's, the two are 0.20 apart in every state, and they rank the states the same way (reduced and full fit best, the bound fits 0.015 to 0.02 worse). The reduced fit holds in Bmad for E300 as it does for E331.
+- **Tracked check queued 10:36 (scripts/stageG_e300_share_probe.sh, scope stageG-e300-share-probe, log results/stageG/logs/e300_share_probe.log):** the E300 full fit with the drive-fraction input lowered from 0.720 to 0.658 (scripts/stageG_set_input.py --drive-share 0.7203; pull +1.40 -> +0.15), which makes the simulation's share 0.7203; all 48 fitted steps, about 1 h after the input swap probe's tracking ends. It adds what the re-weighting leaves out (wakes and compression at the changed split). Not a fit and no change of any prior; the assistant's addition.
