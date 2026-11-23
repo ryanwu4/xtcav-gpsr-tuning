@@ -1747,3 +1747,21 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Figures (scripts/stageG_share_gallery.py):** results/stageG/figures/share_gallery_s2e_efb_probe_E300_e331conv_sign{1,2}.png (per run four fitted steps: measured, surrogate, Bmad as tracked, Bmad with the charges as the fit has them) and share_curve_s2e_efb_probe_E300_e331conv.png (Bmad against measured over the drive charge share, full and reduced fit's beams). In the as-tracked images the witness is dimmer than measured and the whole image sits shifted; single steps move both ways (15668 scan +2.75: 0.44 -> 0.64; 15673 scan +2.00: 1.32 -> 1.01), the medians are the 10:30 table's.
 - **Register (Ryan's notebook, claude/analyses/2026-11-18_fit-assumptions-register.md, uncommitted there):** items 1, 4, 9, 10, 11, 14, 20, 21, 23, 26 updated with the E300 and joint-fit findings, a block "Added 11-23" at the top, E300 and joint-fit rows in section 7, three new lines under Next. Items 20 and 21 go from open to partly. Copy of the page before the update: results/stageG/register_backup_1122/register_before_1123.md.
 - **Correction to an idea of mine, kept out of the register:** the charge split does not by itself close E300's BC14 peak difference; in the present simulation a lower drive fraction moves the drive minimum toward crest (0.4 deg per standard deviation of the box), away from the measured plateau. To be re-read after a corrected fit.
+
+## 11-23 11:10 E300 input swap probe: the witness pulse length carries the Bmad difference, through the charge share
+
+- **Probe (s2e_efb_probe_E300_swap_inputs; queued 04:20, tracked 10:00 to 11:02, 150 rows, 0 failed; scored 11:06):** the E300 full fit with groups of machine inputs set to the reduced fit's values, everything else the full fit's; 25 rows per point, compared with the full fit's probe on the same rows (Bmad against measured 0.734 there, surrogate 0.542). Then the same beams re-weighted to the fit's own share (stageG_ff_stretch_check.py --share model; full fit on these rows 0.556).
+
+| Inputs set to the reduced fit's values | Bmad's drive share | Bmad-measured as tracked, paired | Bmad-measured at the fit's share, paired | surrogate-measured, change | surrogate-Bmad at the fit's share |
+|---|---|---|---|---|---|
+| none (full fit) | 0.775 | 0.734 | 0.556 | 0.542 | 0.199 |
+| witness pulse length (-0.65 -> -1.34 sigma) | 0.802 | +0.166 [+0.158, +0.170] | +0.020 [+0.016, +0.030] | +0.035 | 0.223 |
+| L0AF phase | 0.775 | +0.009 [+0.007, +0.011] | +0.003 [+0.002, +0.004] | -0.004 | 0.198 |
+| solenoid | 0.775 | +0.002 [+0.001, +0.003] | +0.000 [-0.001, +0.002] | 0.000 | 0.197 |
+| L0B phase, laser timing | 0.775 | +0.033 [+0.028, +0.035] | +0.020 [+0.009, +0.026] | +0.010 | 0.194 |
+| the other inputs that moved (laser truncation radius, BC14 / BC20 offsets, Q4FF, Q3FF, S2ER vertical offset) | 0.775 | +0.056 [+0.042, +0.059] | +0.054 [+0.035, +0.058] | +0.057 | 0.186 |
+| every machine input | 0.803 | +0.238 [+0.230, +0.272] | +0.095 [+0.063, +0.099] | +0.081 | 0.199 |
+
+- **Reading:** tracked confirmation of the 10:30 entry. Of the five groups only the witness pulse length moves Bmad much (+0.166), it is the one that changes Bmad's charge share, and with the share set to the fit's its effect is +0.020, as small as the surrogate's own (+0.035). With the charges equal, Bmad follows the surrogate group by group (Bmad +0.003 / 0.000 / +0.020 / +0.020 / +0.054 against the surrogate's -0.004 / 0.000 / +0.035 / +0.010 / +0.057), and the two stay 0.19 to 0.22 apart at every point.
+- The point with every machine input is not the reduced fit: it keeps the full fit's per-run settings and session offsets, which is why the surrogate is worse there too (+0.081).
+- The tracked check with the drive-fraction input lowered (s2e_efb_probe_E300_share072) is tracking since 11:03.
