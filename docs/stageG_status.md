@@ -1,6 +1,8 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-22 22:29
+Last updated: 11-22 23:40
+
+**Running: E300 alone on the energy-frame surrogate (Ryan 11-22; log 11-22 22:35 to 23:40).** Chain scripts/stageG_e300_fits.sh in the scope stageG-e300-fits on GPU 0 since 23:38, log results/stageG/logs/e300_fits.log: full fit E300_H_long_e331conv, its Bmad probe (data/s2e_efb_probe_E300_e331conv), sensitivity, reduced fit ..._sub05f_from_fit and its probe. Set-up signed off by Ryan on 11-22: E300 in the E331 convention (each run's BC14 peak at -33.0 deg, L1 from the klystron readbacks, L1 offset N(+0.5, 1), L2 offset N(-2, 2) from E300's own offset map, scan gain N(0.88, 0.1), 2 sigma limits, FF correctors 0 +- 0.015, streak +- 10 %), pulses 1.56 / 2.15 ps +- 0.3, delay 9 +- 1 ps, drive fraction 0.65 +- 0.05, charge 1637 pC, solenoid at its readback, heater off. **Next, authorised by Ryan if he has not answered by then:** joint E300 + E331 fit with separate machine states, then one with a bound machine state (definition to be stated to him first; log).
 
 **L2 anchor check (Ryan asked 11-22; log 22:29):** the -33.0 deg behind each run's L2 reference is from the old simulation, but it is only the origin of the session offset. In the present simulation the drive is shortest after BC14 at -31.4 +- 0.4 deg at the standing reduced fit's settings (14,562 training rows; scripts/stageG_bc14_peak_present_sim.py), and that fit puts the measured plateau centre at -31.5 deg (runs -32.4 .. -30.3): the images alone land on the simulation's own compression peak within about 1 deg. Open, for Ryan: whether the peak becomes a constraint; a track to BC14 only would give the monitor-like quantity (squared current of both bunches), not run. The 11-22 notebook entry was promoted by Ryan at 22:16.
 
