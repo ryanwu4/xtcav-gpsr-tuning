@@ -1725,3 +1725,19 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Cost of binding for E300 in Bmad, at the fit's share (paired against the separate joint fit's half):** first bound fit +0.019 [+0.014, +0.023] (runs 0.566 / 0.538 / 0.584 against 0.568 / 0.511 / 0.545), third joint fit +0.012 [+0.007, +0.015]. The surrogate has +0.025 and +0.018 on the fitted steps. **This replaces the 06:18 number (+0.011, bound against separate as tracked), which compared states at different shares (0.786 against 0.794), and the 09:44 reading that the third joint fit's E300 state is the best fitted-on state (it has the lowest share of the fitted-on states, 0.777).**
 - **Reading:** with the charges as the fit has them, Bmad and the surrogate agree on every E300 state: Bmad's distance to the measured images is within 0.02 of the surrogate's, the two are 0.20 apart in every state, and they rank the states the same way (reduced and full fit best, the bound fits 0.015 to 0.02 worse). The reduced fit holds in Bmad for E300 as it does for E331.
 - **Tracked check queued 10:36 (scripts/stageG_e300_share_probe.sh, scope stageG-e300-share-probe, log results/stageG/logs/e300_share_probe.log):** the E300 full fit with the drive-fraction input lowered from 0.720 to 0.658 (scripts/stageG_set_input.py --drive-share 0.7203; pull +1.40 -> +0.15), which makes the simulation's share 0.7203; all 48 fitted steps, about 1 h after the input swap probe's tracking ends. It adds what the re-weighting leaves out (wakes and compression at the changed split). Not a fit and no change of any prior; the assistant's addition.
+
+## 11-23 10:57 The five E331 states in Bmad at the fit's own charge share: almost no change
+
+- **Method as for E300 (entry 10:36; scripts/stageG_share_model_runs.sh, ended 10:56):** Bmad's beams re-weighted row by row to the share of the fit's own beam (0.682 to 0.691; Bmad as tracked 0.645 to 0.682).
+
+| E331 state | Bmad-measured as tracked (its share) | at the fit's share | surrogate-measured | surrogate-Bmad at the fit's share | paired against the standing reduced fit |
+|---|---|---|---|---|---|
+| standing reduced fit | 0.699 (0.645) | 0.696 | 0.650 | 0.329 | - |
+| third joint fit (sextupole strengths per day) | 0.705 (0.668) | 0.711 | 0.610 | 0.361 | +0.005 [-0.002, +0.011] |
+| first bound fit | 0.730 (0.682) | 0.731 | 0.629 | 0.400 | +0.013 [+0.006, +0.020] |
+| standing full fit | 0.748 (0.656) | 0.741 | 0.657 | 0.359 | +0.043 [+0.036, +0.047] |
+| separate joint fit (83 rows) | 0.714 (0.675) | 0.710 | 0.622 | 0.378 | +0.008 [+0.000, +0.019] on its rows |
+
+- **Reading:** for E331 the share mismatch is small (0.04 at most, none in the joint fits) and moves Bmad's distance by 0.007 at most, as the 11-22 re-weighting test found (flat between 0.645 and 0.69). E331's 0.70 against the measured images and its 0.33 to 0.40 between surrogate and Bmad are therefore not this defect. E300 with the charges right has 0.54 and 0.20: either the surrogate is twice as close to Bmad at the E300 states, or E331 has a model difference of its own still to find (candidates in the register: the charge lost at BC11 on 05-01, item 7; the delays and the gun phase, item 8).
+- **Cost of binding for E331 in Bmad at the fit's share:** one bound state against the separate fit +0.003 [+0.001, +0.014] (83 rows); with the sextupole strengths per day +0.006 [+0.002, +0.008]; first bound fit against the third (237 rows) +0.009 [+0.008, +0.012] (as tracked +0.019). All at or below 0.01.
+- **Both days, Bmad at the fit's share (Ryan's question):** one bound machine state costs E300 +0.019 [+0.014, +0.023] and E331 +0.003 [+0.001, +0.014]; with the sextupole strengths per day E300 +0.012 [+0.007, +0.015] and E331 +0.006 [+0.002, +0.008]. Surrogate, fitted steps: E300 +0.025 / +0.018, E331 +0.015 / +0.002. Against the run-to-run spread (E300 0.51 to 0.59, E331 0.56 to 0.90) binding costs little, and E300 pays more than E331.
