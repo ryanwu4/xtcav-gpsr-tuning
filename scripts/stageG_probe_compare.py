@@ -1,4 +1,4 @@
-"""Bmad scores of several probes side by side (score.json of stageF_score_bmad_probe.py, point "fit"): median image
+"""Bmad scores of several probes side by side (score.json of stageF_score_bmad_probe.py; NAME or NAME:POINT, point "fit" by default): median image
 distance of Bmad and of the surrogate against the measured images, of the surrogate against Bmad, and Bmad's bunch
 separation over the measured one; over all rows and per run. With --common the rows are restricted to the (run, step,
 TCAV sign) present in every probe named, so that a probe of every third step can be compared with a full one, and the
@@ -17,9 +17,10 @@ REPO = Path(__file__).resolve().parents[1]
 COLS = ("tv_bmad_fit", "tv_cnf_fit", "tv_cnf_bmad_fit")
 
 
-def rows(name):
+def rows(spec):
+    name, _, point = spec.partition(":")
     d = json.loads((REPO / "data" / name / "score.json").read_text())
-    return {(r["run"], r["step"], r["slot"]): r for r in d["rows"] if r.get("point", "fit") == "fit" and r.get("tv_bmad_fit") is not None}
+    return {(r["run"], r["step"], r["slot"]): r for r in d["rows"] if r.get("point", "fit") == (point or "fit") and r.get("tv_bmad_fit") is not None}
 
 
 def med(rs, key):
