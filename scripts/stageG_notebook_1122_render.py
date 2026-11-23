@@ -8,6 +8,8 @@ beam through the same screen model, stageF_score_bmad_probe.render) are cached. 
          surrogate and Bmad at the XTCAV entrance (cheetah coordinates x, px, y, py, tau, delta; drive first)
   seq    the probed fits of the entry's fit table, images at three steps (one run per laser delay setting)
   ka     the four known-answer fits: truth image (the fit target), surrogate image and Bmad image of the recovered state
+  share  the reduced fit's Bmad beams re-weighted to a drive charge share of 0.73 (logbook charges), nothing else
+         changed: image error against the measured image and the share of the light above the measured dip
 
   XTCAV_TWOBUNCH_ROOT=<twobunch>/.worktrees/stageG_mfff CUDA_VISIBLE_DEVICES=0 OMP_NUM_THREADS=1 XTCAV_ROWFIT_WORKERS=6 \\
     PYTHONPATH=$PWD/src python scripts/stageG_notebook_1122_render.py [--stages main,seq,ka]
@@ -122,6 +124,41 @@ def stage_few(name, probes):
     (OUT / f"{name}.json").write_text(json.dumps({"show": SHOW, "points": info}, indent=1))
 
 
+def stage_share(target=0.73):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from stageG_notebook_1122_figures import split_row
+    pdir, pt, m, t, pos, idx = open_probe(MAIN)
+    rows = []
+    for n, (run, step) in enumerate(sorted(idx, key=lambda k: idx[k])):
+        i = pos[(run, step)]
+        s = 0 if float(t["images"][0, i].sum()) > 0 else 1
+        real = t["images"][s, i]
+        with torch.no_grad():
+            beam, qd, qw, _ = S.bmad_beam(m, pdir / f"sample_{idx[(run, step)]:05d}_XTCAVF.h5")
+            q = qd.sum() + qw.sum()
+            a = S.render(m, beam, qd, qw, i)[0][s, 0]
+            b = S.render(m, beam, qd * (target * q / qd.sum()), qw * ((1 - target) * q / qw.sum()), i)[0][s, 0]
+        cut = split_row(real.float().cpu().numpy())
+        up = lambda im: float(im[cut + 1:].sum() / im.sum()) if cut is not None else None
+        rows.append({"run": run, "step": int(step), "share_bmad": float(qd.sum() / q), "tv_bmad": float((a - real).abs().sum()),
+                     "tv_bmad_reweighted": float((b - real).abs().sum()), "light_real": up(real), "light_bmad": up(a),
+                     "light_bmad_reweighted": up(b)})
+        if n % 40 == 0:
+            print("share", n, rows[-1], flush=True)
+    med = lambda k: float(np.median([r[k] for r in rows if r[k] is not None]))
+    d = np.array([r["tv_bmad_reweighted"] - r["tv_bmad"] for r in rows])
+    runs = sorted({r["run"] for r in rows})
+    rng = np.random.default_rng(0)
+    boot = [np.mean(np.concatenate([d[[r["run"] == u for r in rows]] for u in rng.choice(runs, len(runs))])) for _ in range(2000)]
+    out = {"target_share": target, "n": len(rows), "medians": {k: med(k) for k in rows[0] if k not in ("run", "step")},
+           "paired_tv_reweighted_minus_fitted": {"mean": float(d.mean()), "ci95_runs_resampled": [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))],
+                                                 "steps_better": int((d < 0).sum())}, "rows": rows}
+    (OUT / "share.json").write_text(json.dumps(out, indent=1))
+    print({k: v for k, v in out.items() if k != "rows"}, flush=True)
+    del m
+    torch.cuda.empty_cache()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--stages", default="main,seq,ka")
@@ -134,6 +171,8 @@ def main():
             stage_few("seq", SEQ)
         elif st == "ka":
             stage_few("ka", KA)
+        elif st == "share":
+            stage_share()
         print("done", st, flush=True)
 
 
