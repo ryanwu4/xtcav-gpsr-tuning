@@ -30,7 +30,9 @@ REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "results" / "stageG" / "bc14_peak"
 CAMPAIGNS = REPO.parent / "twobunch-s2e-rl" / "data"
 SETS = ["energyfb_stage1_2026-11-10", "energyfb_stage2a_2026-11-12", "energyfb_stage2b_2026-11-12", "energyfb_stage2c_2026-11-12"]
-MC = str(REPO.parent / "XTCAV_analysis" / "sim2real" / "results" / "tier1_sim_scans" / "E331_{}" / "machine_config.json")
+MC = str(REPO.parent / "XTCAV_analysis" / "sim2real" / "results" / "tier1_sim_scans" / "{}" / "machine_config.json")
+DAQ = str(REPO.parent / "XTCAV_analysis" / "{0}" / "{0}.mat")
+E300_DATASET = {"15668": "TEST_15668", "15671": "E300_15671", "15673": "E300_15673"}
 L2REF = REPO / "results" / "stageE" / "l2ref_bc14.json"
 ANCHOR = -33.0
 PROBE = "s2e_efb_probe_E331_limits_psdl1_gain088_sub05f_from_fit"
@@ -64,6 +66,19 @@ def campaign_rows():
     rows = np.array(rows, float)
     np.savez_compressed(cache, rows=rows, cols=np.array(["L2PhaseSet"] + FE + ["sigma_z_drive_um"]))
     return rows
+
+
+def monitor(session, run):
+    """(scan values, per-step medians of the BC14 bunch-length monitor) of a run."""
+    if session == "E331":
+        mc = json.loads(Path(MC.format(f"E331_{run}")).read_text())
+        return np.array(mc["L2_scan_vals_deg"], float), np.array(mc["bc14_blen_per_step"], float)
+    import scipy.io as sio
+    ds = E300_DATASET[run]
+    sc = sio.loadmat(DAQ.format(ds), simplify_cells=True)["data_struct"]["scalars"]
+    st, b = np.asarray(sc["steps"], int), np.asarray(sc["BSA_List_S14"]["BLEN_LI14_888_BRAW"], float)
+    sv = np.array(json.loads(Path(MC.format(ds)).read_text())["L2_scan_vals_deg"], float)
+    return sv, np.array([np.nanmedian(b[st == k]) for k in np.unique(st)])
 
 
 def v_shape(l2, peak, s_neg, s_pos, floor):
@@ -107,15 +122,22 @@ def main():
                                                                            for i, f in enumerate(FE) if abs(pg[1 + i]) >= 0.05)]
 
     pdir = REPO / "data" / a.probe
-    ref = json.loads(L2REF.read_text())
+    probe = json.loads((pdir / "probe.json").read_text())
+    fit = json.loads((REPO / next(iter(probe["points"].values()))["fit"]).read_text())
+    session = fit.get("sessions", ["E331"])[0]
+    if session == "E331":
+        ref = json.loads(L2REF.read_text())
+        centres = {k[5:]: ANCHOR - v for k, v in ref.items()}
+    else:                                              # E300 in the E331 convention: the fit's own BC14 centres
+        centres = {k: float(v) for k, v in fit["session_priors"]["e300_peg"]["bc14_centre_scan"].items()}
     runs = {}
-    for r in json.loads((pdir / "probe.json").read_text())["rows"]:
+    for r in probe["rows"]:
         d = json.loads((pdir / f"sample_{r['idx']:05d}.json").read_text())
         k, s = {**d["knobs"], **d["injector_settings"]}, d["specs"]["BL14888"]
         runs.setdefault(r["run"], []).append((r["scan_deg"], k["L2PhaseSet"], s["sigma_z_rms_drive"] * 1e6, s["sigma_z_rms_witness"] * 1e6, [k[f] for f in FE]))
     J = [FE.index(f) for f in LOCAL]
     rng = np.random.default_rng(0)
-    out = {"probe": a.probe, "anchor_deg": ANCHOR, "global_peak_box_mean_deg": float(pg[0]), "runs": {}}
+    out = {"probe": a.probe, "session": session, "anchor_deg": ANCHOR, "global_peak_box_mean_deg": float(pg[0]), "runs": {}}
     lines += ["", f"probe {a.probe}",
               "run    L1      fitted window, model L2   plateau centre at   present simulation's drive minimum    centre - minimum   monitor / max   Bmad after BC14: drive, witness (um)",
               "                 (near -> far end)       scan    model L2    global   local [95 %]                 (local)            near    far    near -> far"]
@@ -124,7 +146,7 @@ def main():
         sc, l2r, sd, sw = (np.array([t[i] for t in rr]) for i in range(4))
         x = np.array(rr[0][4])
         gain, b = np.polyfit(sc, l2r, 1)
-        centre = ANCHOR - ref[f"E331_{run}"]
+        centre = centres[run]
         at = gain * centre + b
         glob_peak = pg[0] + ((x - mu) / sg) @ pg[1:1 + n]
         w = np.exp(-0.5 * (((X[:, J] - x[J]) / (a.bandwidth * sg[J]))**2).sum(1))
@@ -135,8 +157,7 @@ def main():
             k = rng.choice(m, len(m))
             bs.append(fit_local(l2[k], y[k], w[k], p)[0])
         lo, hi = np.percentile(bs, [2.5, 97.5])
-        mc = json.loads(Path(MC.format(run)).read_text())
-        bl, sv = np.array(mc["bc14_blen_per_step"], float), np.array(mc["L2_scan_vals_deg"], float)
+        sv, bl = monitor(session, run)
         sig = np.array([bl[np.abs(sv - s).argmin()] for s in sc]) / np.nanmax(bl)
         i, j = np.abs(sc - centre).argmin(), np.abs(sc - centre).argmax()
         out["runs"][run] = {"l1_deg": float(x[0]), "gain": float(gain), "plateau_centre_scan_deg": float(centre), "plateau_centre_model_l2_deg": float(at),
