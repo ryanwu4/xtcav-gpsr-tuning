@@ -22,6 +22,8 @@ need no new tracking:
                                               model: to the share of the fit's own beam of that row (the fit's model gives the
                                               drive the drive-fraction input as its share, the simulation the input times the
                                               pulse length; register item 1)
+  --charge-model pulses                       the surrogate's image with the simulation's charge split instead of the fit's
+                                              (evaluation of the correction at an existing state; nothing is fitted)
 
   CUDA_VISIBLE_DEVICES=0 PYTHONPATH=$PWD/src python scripts/stageG_ff_stretch_check.py s2e_efb_probe_E300_e331conv [--every 2] [--tag T]
 -> results/stageG/ff_stretch/<probe>[_<point>][_<tag>].json and one line of medians per point
@@ -74,6 +76,24 @@ def mfff_beam(m, h5, share=None):
     return back_drift(beam, m.handoff_back_drift_m), q[:, :nd], q[:, nd:]
 
 
+def charges_from_pulses(m):
+    """The fit's model with the simulation's charge split (evaluation only, nothing is fitted): the drive's share is
+    f sd / (f sd + (1 - f) sw), f the drive-fraction input (height of the drive laser pulse), sd / sw the pulse lengths,
+    instead of f (twobunch_cnf.charges.injected_charges_nC, whose 1.001 / 0.999 weight convention is kept)."""
+    keys = list(m.s.norm["knob_keys"])
+    lo, hi = (torch.tensor(m.s.norm[k], dtype=torch.float64, device=m.base.device) for k in ("knob_low", "knob_high"))
+    jf, jq, jd, jw = (keys.index(k) for k in ("drive_fraction", "distgen:total_charge:value", "distgen:t_dist:dists:d2:sigma_t:value",
+                                               "distgen:t_dist:dists:d1:sigma_t:value"))
+
+    def q(knobs_norm):
+        phys = lambda j: lo[j].to(knobs_norm) + knobs_norm[:, j] * (hi[j] - lo[j]).to(knobs_norm)
+        Q, f, sd, sw = phys(jq) / 1000.0, phys(jf), phys(jd), phys(jw)
+        sh = f * sd / (f * sd + (1.0 - f) * sw)
+        return Q * sh * 1.001, Q * (1.0 - sh) * 0.999
+
+    object.__setattr__(m.s, "charges", q)
+
+
 def dist(a, b):
     return float(np.mean([float((x - y).abs().sum()) for x, y in zip(a, b)]))
 
@@ -88,6 +108,8 @@ def main():
     ap.add_argument("--ff-keys", nargs="+", default=None, help="with --ff-from: only these settings")
     ap.add_argument("--beams", default=None, help="probe whose Bmad beams are used (point fit), matched by run and step")
     ap.add_argument("--share", default=None, help="re-weight Bmad's bunches to this drive charge share; 'model': the share of the fit's own beam of that row")
+    ap.add_argument("--charge-model", choices=("fit", "pulses"), default="fit",
+                    help="pulses: the surrogate's image with the simulation's charge split (share from pulse heights and lengths)")
     ap.add_argument("--tag", default="")
     a = ap.parse_args()
     pdir = REPO / "data" / a.probe
@@ -100,6 +122,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for tag, pt in probe["points"].items():
         m, t, pos, _ = build(pt["fit"], pt["state"], a.device)
+        if a.charge_model == "pulses":
+            charges_from_pulses(m)
         if a.ff_from:
             d = json.loads((REPO / a.ff_from).read_text())
             ff = min(d["fits"], key=lambda q: q["final_img_loss"])["ff"][m.session]
@@ -118,24 +142,24 @@ def main():
             slots = [s for s in (0, 1) if float(t["images"][s, i].sum()) > 0]
             real = [t["images"][s, i] for s in slots]
             ci = m.forward_full(rows=[i], sep_cal_scaled=sep_cal(m))[0]          # also sets the screen quads, as in the scorer
-            share = None
-            if a.share is not None:
-                _, qd, qw = m._beam(m.knobs()[[i]], [i])
-                share = float(qd.sum() / (qd.sum() + qw.sum())) if a.share == "model" else float(a.share)
+            _, qd, qw = m._beam(m.knobs()[[i]], [i])
+            mshare = float(qd.sum() / (qd.sum() + qw.sum()))
+            share = None if a.share is None else mshare if a.share == "model" else float(a.share)
             bi = render(m, *xtcavf_beam(m, x, share), i)[0]
             fi = render(m, *mfff_beam(m, f, share), i)[0]
             c, b, ff = ([im[s, 0] for s in slots] for im in (ci, bi, fi))
-            recs.append({"run": r["run"], "step": r["step"], "share": share, "bmad_meas": dist(b, real), "bmadff_meas": dist(ff, real), "surr_meas": dist(c, real),
+            recs.append({"run": r["run"], "step": r["step"], "share": share, "share_surr": mshare, "bmad_meas": dist(b, real), "bmadff_meas": dist(ff, real), "surr_meas": dist(c, real),
                          "bmadff_bmad": dist(ff, b), "surr_bmadff": dist(c, ff), "surr_bmad": dist(c, b)})
         ff_vals = dict(zip(m.ff_keys, (float(v) for v in m.ff_values())))
-        med = {k: float(np.median([q[k] for q in recs])) for k in recs[0] if k not in ("run", "step", "share")}
+        med = {k: float(np.median([q[k] for q in recs])) for k in recs[0] if k not in ("run", "step", "share", "share_surr")}
         med["share"] = float(np.median([q["share"] for q in recs])) if a.share is not None else None
+        med["share_surr"] = float(np.median([q["share_surr"] for q in recs]))
         name = a.probe + ("" if tag == "fit" else f"_{tag}") + (f"_{a.tag}" if a.tag else "")
         (out / f"{name}.json").write_text(json.dumps({"probe": a.probe, "point": tag, "fit": pt["fit"], "ff_from": a.ff_from, "ff_keys": a.ff_keys,
-                                                      "beams": a.beams, "share": a.share, "ff_values": ff_vals, "median": med, "rows": recs}, indent=1))
+                                                      "beams": a.beams, "share": a.share, "charge_model": a.charge_model, "ff_values": ff_vals, "median": med, "rows": recs}, indent=1))
         print(f"{name[-44:]:44s} {len(recs):3d} rows  Bmad-meas {med['bmad_meas']:.3f}  Bmad(MFFF)+Cheetah stretch-meas {med['bmadff_meas']:.3f}  "
               f"surr-meas {med['surr_meas']:.3f} | stretch alone {med['bmadff_bmad']:.3f}  surr against Bmad at MFFF {med['surr_bmadff']:.3f}  "
-              f"surr-Bmad {med['surr_bmad']:.3f} | share {med['share'] if med['share'] is not None else float('nan'):.4f} | Q3FF {ff_vals['Q3FFkG']:+.2f} Q4FF {ff_vals['Q4FFkG']:+.2f} Q5FF {ff_vals['Q5FFkG']:+.2f} kG", flush=True)
+              f"surr-Bmad {med['surr_bmad']:.3f} | share {med['share'] if med['share'] is not None else float('nan'):.4f} (surrogate's {med['share_surr']:.4f}) | Q3FF {ff_vals['Q3FFkG']:+.2f} Q4FF {ff_vals['Q4FFkG']:+.2f} Q5FF {ff_vals['Q5FFkG']:+.2f} kG", flush=True)
         del m
         torch.cuda.empty_cache()
 
