@@ -1,5 +1,6 @@
 """Where do the E331 scans sit in L2 / L1 for an energy-feedback-frame surrogate? (Ryan 11-17: "justify new anchor
-positions for the priors, including for L2".)
+positions for the priors, including for L2".) With --session E300 the same for the three E300 runs (11-22); their
+measured separations are not fit targets and are read from the tier-0 features (eg_sep_mean_um, mean of both signs).
 
 The fit's own forward model (surrogate -> MFFF -> XTCAVF -> streaked screen image) at the prior state of a fit JSON
 (input pulls, per-run L2 / L1 shifts zeroed, scan gains 1; blur and energy scale from the fit), evaluated on a grid of
@@ -55,7 +56,7 @@ def scan(a):
         tmp = Path(tempfile.mkdtemp()) / R.CFGS[d["model"]].name
         tmp.write_text(yaml.safe_dump(cfg))
         R.CFGS[d["model"]] = tmp
-    _, _, models, tgts, metas, runs_of = F.make_models(["E331"], "A", "win", "cuda")
+    _, _, models, tgts, metas, runs_of = F.make_models([a.session], "A", "win", "cuda")
     F.load_state(models, min(d["fits"], key=lambda q: q["final_img_loss"])["state"])
     m, t, meta = models[0], tgts[0], metas[0]
     m.session_bound = m.l2_gain_bound = None                   # the grid sets the session offsets directly
@@ -65,6 +66,14 @@ def scan(a):
     B = m.base.shape[0]
     has = (t["images"].sum(dim=(-2, -1)) > 0).double()                     # (2, B)
     sep_meas = torch.nanmean(t["sep"], 0).cpu().numpy()
+    cal = F.E331_CAL_SCALED if a.session == "E331" else F.CAL_DEDICATED
+    if a.session == "E300":
+        ds = {r["run"]: r["dataset"] for r in runs_of[0]}
+        feats = {run: np.load(Path(F.SEP_FEATURES.format(d_)).with_name("features.npz")) for run, d_ in ds.items()}
+        for k, q in enumerate(meta):
+            f = feats[q["run"]]
+            v = f["eg_sep_mean_um"][f["step"] == q["step"] + 1]
+            sep_meas[k] = float(np.nanmean(v)) if np.isfinite(v).any() else np.nan
     grid, t0 = [], time.time()
     with torch.no_grad():
         reset(m)
@@ -80,7 +89,7 @@ def scan(a):
                 tv, sep = [], []
                 for s in range(0, B, a.chunk):
                     r = list(range(s, min(s + a.chunk, B)))
-                    imgs, _, _, sp = m.forward_full(rows=r, sep_cal_scaled=F.E331_CAL_SCALED)
+                    imgs, _, _, sp = m.forward_full(rows=r, sep_cal_scaled=cal)
                     per = (imgs - t["images"][:, r]).abs().sum(dim=(-2, -1))
                     tv.append(((per * has[:, r]).sum(0) / has[:, r].sum(0).clamp_min(1.0)).cpu())
                     sep.append(((sp * has[:, r]).sum(0) / has[:, r].sum(0).clamp_min(1.0)).cpu())
@@ -90,7 +99,7 @@ def scan(a):
     pivots = {r["run"]: r.get("pivot_scan_deg", 0.0) for r in runs_of[0]}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{a.tag}.json").write_text(json.dumps({
-        "fit": a.fit, "centres": a.centres, "streak_frac": streak, "n_particles": a.n_particles, "box_L2_deg": [float(lo[i2]), float(hi[i2])],
+        "fit": a.fit, "session": a.session, "centres": a.centres, "streak_frac": streak, "n_particles": a.n_particles, "box_L2_deg": [float(lo[i2]), float(hi[i2])],
         "rows": [{**q, "sep_meas_um": float(s), "pivot_scan_deg": pivots[q["run"]]} for q, s in zip(meta, sep_meas)], "grid": grid}))
 
 
@@ -166,6 +175,7 @@ if __name__ == "__main__":
     ap.add_argument("mode", choices=["scan", "read"])
     ap.add_argument("--tag", required=True)
     ap.add_argument("--fit", default="results/stageE/fits/E331_H_long_vb10.json")
+    ap.add_argument("--session", choices=["E331", "E300"], default="E331")
     ap.add_argument("--centres", choices=["prior", "box"], default="prior")
     ap.add_argument("--streak", choices=["zero", "fit"], default="zero")
     ap.add_argument("--neutral-screen", action="store_true")

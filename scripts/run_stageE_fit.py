@@ -153,6 +153,19 @@ HYP = {"E300": D3.HYP, "E331": (D3.HYP[0], not D3.HYP[1])}
 SMOKE = False                     # --smoke: only steps inside the current model's L2 box, few iterations  # Ryan 11-02: one E331 L1 offset (wide prior) + the per-run 2 deg shifts
 
 
+# E300 in the E331 convention (Ryan 11-22: E300 takes the E331 defaults where its set-up changes). --e300-bc14-peg puts
+# each run's BC14 bunch-length peak (per-step medians of BLEN LI14 888 at >= 0.97 of the run's maximum, the definition of
+# stageE_windows.bc14_centre) at l2_anchor_deg, pivots the scan gain there, and takes L1 from the klystron phase
+# readbacks (run median of KLYS:LI11:{11,21}:FB:FAST_PACT, E331's source) instead of the D3 values (L2 references from
+# the old-frame fits; L1 -23.70 / -26.0 / -20.0, two of them the logbook's). From the three DAQ files, 11-22
+# (docs/stageG_log.md). The dict is stored with the fit (session_priors.e300_peg), which rebuilds it.
+BASE_OVERRIDE = {}                # --base SESSION KEY VALUE: a session's base-row value (= prior centre) of a surrogate input, set
+#                                   after everything else (E300 11-22: charge, solenoid, ... at its own DAQ readbacks)
+E300_PEG = {}
+E300_PEG_VALUES = {"l2_anchor_deg": -33.0, "bc14_centre_scan": {"15668": 7.125, "15671": 6.75, "15673": 6.75},
+                   "l1_readback_deg": {"15668": -23.77, "15671": -25.97, "15673": -20.20}}
+
+
 # ----------------------------------------------------------------------------- run registry
 def e300_runs(targets_tag="_streak0.6", windows="step_selection.json"):
     sel = json.loads((D3.OUT / windows).read_text())          # --e300-windows (results/stageD3/)
@@ -163,6 +176,10 @@ def e300_runs(targets_tag="_streak0.6", windows="step_selection.json"):
                      "targets": spec["targets"].replace(".npz", f"{targets_tag}.npz"),
                      "window": sel[spec["dataset"]]["kept_steps"], "heldout": [], "separation_ps": None,
                      "off_only": False})
+        if E300_PEG:
+            c = float(E300_PEG["bc14_centre_scan"][r])
+            runs[-1].update({"l2_ref": float(E300_PEG["l2_anchor_deg"]) - c, "pivot_scan_deg": c,
+                             "l1_anchor_deg": float(E300_PEG["l1_readback_deg"][r])})
     return runs
 
 
@@ -260,7 +277,7 @@ def build(session, runs, setup_s, cfg, mode, device):
     for j, r in enumerate(runs):
         mc = json.loads(Path(MC.format(r["dataset"])).read_text())
         cfg_r = {**cfg, "machine_config": MC.format(r["dataset"]),
-                 "l1_anchor_deg": float(mc["L1_anchor_deg"]), "l2_ref_deg": r["l2_ref"]}
+                 "l1_anchor_deg": float(r.get("l1_anchor_deg", mc["L1_anchor_deg"])), "l2_ref_deg": r["l2_ref"]}
         base = conditioning(setup_s, cfg_r) if not SMOKE else _cond_subset(setup_s, cfg_r, mc, r)
         keys = setup_s.norm["knob_keys"]
         if session == "E331":
@@ -275,6 +292,8 @@ def build(session, runs, setup_s, cfg, mode, device):
         if is_mfff(setup_s.norm):        # Stage G: the session's S20 surrogate inputs (readbacks / 04-15)
             for k, (v, _) in S20[session]["cnf"].items():
                 base[:, keys.index(k)] = _u(setup_s.norm, k, v)
+        for k, v in BASE_OVERRIDE.get(session, {}).items():
+            base[:, keys.index(k)] = _u(setup_s.norm, k, v)
         steps = list(range(base.shape[0])) if mode == "full" else r["window"]
         if SMOKE:                 # code-path check before the widened surrogate exists
             j2 = setup_s.norm["knob_keys"].index("L2PhaseSet")
@@ -713,6 +732,10 @@ def configure_from_fit(d):
     HARD_SIGMA_INPUTS.clear(), HARD_SIGMA_INPUTS.update(sp.get("hard_sigma_inputs", {}))
     FF_CORR_ZERO.clear(), FF_CORR_ZERO.update(sp.get("ff_correctors_zero", {}))
     E331_DELAY.clear(), E331_DELAY.update(sp.get("e331_delay", {}))
+    E300_PEG.clear(), E300_PEG.update(sp.get("e300_peg", {}))
+    BASE_OVERRIDE.clear(), BASE_OVERRIDE.update(sp.get("base_override", {}))
+    for k, v in sp.get("pulse_lengths_ps", {}).get("centre_W_D", {}).items():
+        SIGT_CENTRE_PS[k] = tuple(v)
     EFB_SIGMA.update(sp.get("efb_sigma", EFB_SIGMA_1117))
     L1_EPISODES.clear(), L1_EPISODES.update(sp.get("l1_episodes", {}))
     L2_SESSION.update({k: tuple(v) for k, v in sp.get("l2", {}).items()})
@@ -747,7 +770,7 @@ def summary(models, runs_of, metas):
         for j, r in enumerate(runs):
             mc = json.loads(Path(MC.format(r["dataset"])).read_text())
             out[f"{meta[0]['session']}/{r['run']}"] = {
-                "l1_deg": float(mc["L1_anchor_deg"]) + float(l1r[j]) + l1s, "l1_session_deg": l1s,
+                "l1_deg": float(r.get("l1_anchor_deg", mc["L1_anchor_deg"])) + float(l1r[j]) + l1s, "l1_session_deg": l1s,
                 **({"l1_episode": m.l1_episode_names[int(epi[j])], "l1_episode_resid_deg":
                     float(m.l1_ep_resid_deg[int(epi[j])]), "l1_drift_deg_h": float(m.l1_drift_deg_h)}
                    if epi is not None else {}),
@@ -858,7 +881,19 @@ def main():
                                                    "parameters shared, image loss = the mean of both (one session)")
     ap.add_argument("--e300-windows", default="step_selection.json",
                     help="E300 window file in results/stageD3/ (step_selection_bmadsign.json = S2E compared at the Bmad sign of the image pairing)")
+    ap.add_argument("--e300-bc14-peg", action="store_true",
+                    help="E300 in the E331 convention: L2 reference and gain pivot at each run's BC14 peak, L1 from the klystron readbacks (E300_PEG_VALUES)")
+    ap.add_argument("--pulse-lengths", nargs=3, action="append", default=[], metavar=("SESSION", "W_PS", "D_PS"),
+                    help="centres of the witness / drive laser pulse lengths of a session (default SIGT_CENTRE_PS)")
+    ap.add_argument("--base", nargs=3, action="append", default=[], metavar=("SESSION", "KEY", "VALUE"),
+                    help="base-row value (prior centre) of a surrogate input for a session, in the input's own units")
     args = ap.parse_args()
+    for sn, k, v in args.base:
+        BASE_OVERRIDE.setdefault(sn, {})[k] = float(v)
+    if args.e300_bc14_peg:
+        E300_PEG.update(E300_PEG_VALUES)
+    for sn, w, dl in args.pulse_lengths:
+        SIGT_CENTRE_PS[sn] = (float(w), float(dl))
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
     MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP = args.model, not args.shared_gain, args.smoke, args.beam_frame, args.w_sep
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
@@ -908,7 +943,7 @@ def main():
                               "gain_sigma": GAIN_SIGMA, "gain_centre": GAIN_CENTRE, "q6e_kG": Q6E_KG,
                               "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
                               "hard_sigma_inputs": HARD_SIGMA_INPUTS,
-                              "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY,
+                              "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY, "e300_peg": E300_PEG, "base_override": BASE_OVERRIDE,
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
