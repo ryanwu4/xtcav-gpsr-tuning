@@ -1686,3 +1686,26 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - **Reading:** the image-side calibration (streak, blur, energy axis) carries nothing (0.741 against 0.742; 0.896 against 0.894). The stretch settings carry nothing at the full fit's beams (+0.004) and 0.04 of the 0.15 at the reduced fit's beams. The beams at MFFF carry the rest: +0.11 with the full fit's stretch settings and calibration. So Bmad's difference between the two states is made ahead of MFFF, by the machine inputs of the surrogate or the per-run settings (scan gains, L2 references, session offsets), which is what the input swap probe separates (tracking since 10:00). The order of Q3FF and Q4FF over the five states (entry 09:44) is not the cause.
 - **Joint halves with the full fit's stretch settings:** separate 0.824 -> 0.823, first bound fit 0.836 -> 0.858, third joint fit 0.772 -> 0.782: no gain from the full fit's settings there either.
 - **Surrogate with the other fit's stretch settings:** 0.544 -> 0.573 (A with B's), 0.545 -> 0.576 (B with A's): the surrogate's images do depend on the correctors (0.03), Bmad's at A's beams do not (0.002).
+
+## 11-23 10:30 The E300 difference between Bmad and the fit is the drive charge share (re-weighting, no tracking)
+
+- **Lead:** side by side, Bmad's images of the reduced E300 fit are those of the full fit shifted as a whole against the frame's centre (results/stageG/figures/E300_full_vs_reduced_bmad_difference.png); the surrogate's are not. The frame is centred on the charge centroid, so a shift of everything is a change of the two bunches' charge shares.
+- **The defect (register item 1, known since 11-18, its size not):** the fit's model gives the drive the drive-fraction input f as its charge share (twobunch_cnf.charges.injected_charges_nC: Q f and Q (1 - f), the convention of the campaigns with equal pulse lengths). In the simulation f is the height of the drive laser pulse, so the share is f sd / (f sd + (1 - f) sw) with the two pulse lengths. At E300's fitted pulses (drive 1.83 ps, witness 1.37 ps) an input of 0.72 is a share of 0.775 in Bmad. Bmad's share in the five E300 states: full fit 0.775, third joint fit 0.777, first bound fit 0.786, separate joint fit 0.794, reduced fit 0.803; the fit's model has 0.715 to 0.724 in all five. The states with a shorter witness pulse have the larger share in Bmad and the same share in the fit.
+- **Test (scripts/stageG_ff_stretch_check.py --share, scripts/stageG_e300_share_runs.sh; results/stageG/ff_stretch/, log results/stageG/logs/e300_share_runs.log):** Bmad's beams as tracked, the two bunches' charges scaled to another drive share at the same total, the same screen path. Median image distance over the 48 rows, Bmad against measured | surrogate against Bmad:
+
+| Drive share | full fit's beams | reduced fit's beams |
+|---|---|---|
+| 0.70 | 0.564, 0.267 | |
+| 0.72 (the fit's model) | 0.544, 0.200 | 0.537, 0.201 |
+| 0.74 | 0.574, 0.272 | 0.558, 0.273 |
+| 0.76 | 0.661, 0.388 | 0.646, 0.389 |
+| 0.775 (Bmad at the full fit) | 0.742, 0.493 as tracked | 0.721, 0.492 |
+| 0.79 | 0.813, 0.606 | |
+| 0.803 (Bmad at the reduced fit) | 0.895, 0.702 | 0.894, 0.697 as tracked |
+
+- **Reading:**
+  - The full fit's beams at the reduced fit's share give the reduced fit's score (0.895 against 0.894), and the reverse (0.721 against 0.742): the whole Bmad difference between the E300 states is the share. At equal share the reduced fit is as good as the full fit or better (0.537 against 0.544 at 0.72; 0.721 against 0.742 at 0.775), and so is the separate joint fit's E300 half (0.722 at 0.775). The 04:16 and 06:18 readings ("fitting on drifts E300 to a state Bmad rejects", "the reduced fit does not hold in Bmad for E300") are withdrawn: what Bmad rejects is the larger drive share that a shorter witness pulse brings in the simulation and not in the fit's model.
+  - With Bmad's charges as the fit's model has them (0.72), Bmad is as close to the measured images as the surrogate (0.544 against 0.544) and the surrogate is 0.20 from Bmad, not 0.49. The 0.74 of the E300 Bmad check was mostly this defect; the surrogate's beams are better than the check showed.
+  - The images fit a drive charge share of 0.72 (parabola through 0.70 / 0.72 / 0.74: 0.718), which is the logbook's 0.72 for 04-15. The earlier line "E300 fits a share of 0.775 against the logbook's 0.72" was the defect: 0.72 is what the fit's model renders, 0.775 what Bmad makes of the same inputs.
+  - A re-weighting leaves out what another split does to wakes and compression; a tracked check needs the drive-fraction input lowered so that the simulation's share is 0.72 (input 0.657 at the full fit's pulse lengths).
+- **Consequences, nothing applied:** (1) every Bmad comparison between E300 states of this night compared different shares; they are being redone at the fit's own share per row (scripts/stageG_share_model_runs.sh, running, E331's five states included). (2) The charge-model correction (the share from heights and lengths in the fit's model, prior on the share) is Ryan's open decision of item 1; this is its evidence.
