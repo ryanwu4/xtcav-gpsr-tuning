@@ -87,4 +87,30 @@ Filled in as the runs finish. The full table is `results/stageG/latent_test/summ
 
 - The costs are in the core emittances (x for both bunches, y for the witness; the surrogate's emittance runs higher, median ratio 1.08 → 1.14 for drive x) and one hundredth in the image error against Bmad. Sizes, spacing, bunch length and slice energy spread do not move; the LPS image improves.
 - **Reading:** the latent was a shortcut, not information the knobs lack. The flow can describe the beam from the knobs alone almost as well as with the inferred latent once the training stops rewarding the latent. Not yet checked on the conformal calibration set (kept out of this test by Ryan's choice).
-- Step 2 (from scratch without the latent) started 04:29; expected done about 18:00.
+- **11-23 18:15, step 2 done; chain finished.** The model trained from scratch without the latent reaches the same 6D radius as the KL-weight-100 fine-tune, and is otherwise about level with its like-for-like sibling.
+
+| Score (drive / witness) | Sibling: latent, 74k steps | No latent, 74k steps | For reference: KL weight 100 fine-tune |
+|---|---|---|---|
+| 6D radius from the knobs, median | 4.96 / 5.07 | 3.86 / 3.90 | 3.85 / 3.90 |
+| 6D radius from the knobs, 90th percentile | 5.94 / 6.45 | 4.35 / 4.48 | 4.25 / 4.55 |
+| Slice energy spread ratio | 0.79 / 0.71 | 0.79 / 0.69 | 0.83 / 0.76 |
+| LPS image, wrong-charge share | 0.36 / 0.42 | 0.30 / 0.39 | 0.27 / 0.34 |
+| Image error against Bmad, 237 E331 steps | 0.451 | 0.454 | 0.421 |
+| Spacing error, µm | 4.8 | 5.1 | 4.5 |
+| x offset error, µm | 251 | 240 | 202 |
+| x size error, % | 15 / 16 | 15 / 14 | 12 / 13 |
+| y size error, % | 19 / 16 | 17 / 18 | 15 / 15 |
+| Bunch length error, % | 8 / 8 | 6 / 7 | 6 / 6 |
+| Core emittance x error, % | 40 / 35 | 40 / 41 | 39 / 36 |
+| Core emittance y error, % | 41 / 39 | 42 / 42 | 32 / 38 |
+
+- Against the sibling, dropping the latent costs the witness core emittance (x 35 → 41 %, with the surrogate's core emittance running higher: median ratio 1.05 → 1.16) and 0.3 µm of spacing; it gains in bunch length and the LPS image; the image error against Bmad is the same.
+- Both routes land on the same 6D radius (3.85–3.90), which is also `c_b3_ema`'s (3.79 / 3.88). None reaches the 3.6 the incumbent shows with the inferred latent.
+
+## Conclusion
+
+- **Ryan's question:** yes. The same training without the latent gives a 6D region score at `c_b3_ema`'s level, at little cost elsewhere.
+- **The latent is a shortcut, not missing information.** The same result comes from keeping the latent and raising its KL weight to 100, in a one-hour fine-tune.
+- **Best model of this test:** the KL-weight-100 fine-tune of the incumbent (`with2abc_tw512_long_kl100`). It keeps the incumbent's 148k steps of training, so it beats the 74k-step no-latent model on every beam number.
+- **Not done, Ryan's to decide:** bundling that model under a new name, running Jessie's conformal card on it, and whether any fit should switch to it. The incumbent bundle is unchanged.
+- **Untested:** a from-scratch run with the KL weight at 100 from the start, and a 148k-step run without the latent.
