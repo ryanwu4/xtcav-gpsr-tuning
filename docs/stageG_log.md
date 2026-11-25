@@ -1849,3 +1849,21 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
 - Gallery of the fit from the last fit's state (measured, surrogate, Bmad; six steps per run): results/stageG/figures/gallery_s2e_efb_probe_E300_pulses_from_fit_sign{1,2}.png. Surrogate and Bmad now show the same images (per step 0.14 to 0.21 apart).
 - Unchanged by the correction, so still open: L1 day offset +1.45 / +1.65, BC14 peak 2.4 to 2.8 deg from the simulation's, scan gains 0.81 / 0.81 / 0.68 to 0.70, the injector block at 1.4 to 1.7 widths.
 - E331 refit: fitting since 20:29.
+
+## 11-24 23:39 E331 refitted with the corrected charge model: the fit improves a little, the surrogate stays 0.40 from Bmad
+
+Chain scripts/stageG_e331_refit_charges.sh ended 23:37 (fit 20:29 to 22:10, 99.3 min; probe 237 rows, none failed, 1.37 h). Set-up as logged at 20:30: only the charge model, the drive-fraction centre (0.692, Ryan agreed) and --box-bounds E331 differ from the continued fit; start = the continued fit at the same physical inputs.
+
+| E331 state | image loss | drive fraction (pull) | drive / witness pulse ps (pulls) | share: fit's model, simulation | Bmad against measured | surrogate against measured | surrogate against Bmad |
+|---|---|---|---|---|---|---|---|
+| standing full fit, old charge model | 0.2713 | 0.690 (-1.72) | | 0.690, 0.656 (Bmad injected 0.654 to 0.660) | 0.748 | 0.657 | 0.400 |
+| continued fit, old charge model | 0.2528 | 0.682 (-1.98) | 1.649 (-1.97) / 1.631 (-0.76) | 0.682, 0.684 | not tracked | | |
+| corrected (E331_H_long_limits_psdl1_gain088_pulses) | 0.2430 | 0.652 (-1.16 from 0.692) | 1.641 (-2.00, at the limit) / 1.545 (-1.05) | 0.666, 0.666 (Bmad injected 0.666) | 0.696 | 0.590 | 0.395 |
+
+- **Bmad, corrected against the standing full fit (probes s2e_efb_probe_E331_pulses and s2e_efb_probe_E331_limits_psdl1_gain088, 237 common rows):** paired -0.050 [-0.055, -0.045]. The continued fit has no probe, so this difference holds both the continued fitting and the correction. Bmad's share is the fit's (0.666).
+- **The correction is not what separates the surrogate from Bmad in E331:** 0.400 -> 0.395. This is what the evaluation of 11-23 12:03 said (at E331's states the two pulse lengths are nearly equal, so the old formula was nearly right: 0.682 against 0.684 at the continued fit). E300 after the correction is 0.19 to 0.20.
+- **Where the E331 difference sits (read-only, score.json of the new probe):** it grows as the bunches get closer: by Bmad spacing over 170 um 0.320 (94 rows), 140 to 170 um 0.410, 100 to 140 um 0.449, under 100 um 0.516 (78 rows); rank correlation with the spacing -0.63, with the difference of the two image separations +0.68. The spacing itself agrees (median Bmad minus surrogate -1.4 um) and the streaked width agrees to 1 % overall (4 % wider in Bmad under 100 um). In the corrected E300 probe the difference is flat in spacing (0.17 to 0.20 in every bin). Per run: largest 16025 / 16027 / 16030 / 16033 (0.47 to 0.55), smallest 16021 / 16022 / 16029 (0.25 to 0.28). Cause not found; a candidate is that the E331 state sits at four 2 sigma limits (below), a corner the training set covers thinly. Not tested.
+- **Share:** the fit goes to 0.666, 0.064 under the logbook's 0.73 that the prior centre stands for (drive fraction -1.16 widths, drive pulse at its lower limit). E300 lands on its logbook value (0.72 to 0.74 against 0.72).
+- **Inputs:** moved 0.26 widths rms from the continued fit (drive fraction -0.86 in the old widths, MTE +0.58, gun phase -0.44 to a pull of -1.56). At a 2 sigma limit: drive pulse length (-2.00), solenoid (-1.99), S3EL (+1.93), S1EL (-1.92); 7 of 32 at 1.3 widths or more, as before.
+- **Session values, unchanged in kind:** L1 day offset +0.71 (was +0.67), L2 day offset +1.95 (was +2.08), scan gains 0.68 to 0.96 (median 0.79; two runs at the 0.68 limit, as before), streak -9.9 % (was -9.6 %; the limit is -10 %), L2 at the pivot -30.9 to -33.0.
+- Not done, waiting for Ryan: joint refits (gate 2), any change to L1 or the injector priors (gates 1, 3), the package fix.
