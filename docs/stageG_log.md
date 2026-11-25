@@ -1929,3 +1929,20 @@ Ryan 11-25: try the comparison with the measured TCAV-off images; the bend of x 
   - Neither had stopped improving. The movers take out the straight-line part (as Ryan expects); a shape difference of 70 (E300) and 136 (E331) is left after six steps. At E331 the search undoes the image fit's S1EL x offset of -616 um.
 - **Limits:** the TCAV-off image shows only the part of x that follows energy, not all of x along z; E331's measured images are from one setpoint (16035); the mover search is on the surrogate, whose bend is 60 to 70 % of Bmad's at E331; 8 rows.
 - **For Ryan (nothing applied):** the measured x-centre curves are a measurement of what the movers did, and the fit does not use them (E300: removed on both sides by the row correction; E331: present only inside the ten uncorrected runs, mixed with the time axis). Options: add the measured TCAV-off x-centre curve as a fit term (E300 every step, E331 run 16035); check in Bmad that the movers do what the surrogate says (a small tracked probe at the search's mover values); leave as is.
+
+## 11-25 08:00 What no row correction on any side would do, at the current E300 state (evaluation, no refit)
+
+Ryan 11-25: what would happen if nothing were row-corrected; would that be the same as including the measured bend in the fit?
+
+- **Correction to the 07:42 entry:** run 15668's raw DAQ file is on this box; its dataset name is TEST_15668 (run_stageD3_fit.RUNS), not E300_15668. Its 'none' targets are built (results/stageD3/15668/targets_rowref_none_streak0.6.npz). stageG_gap_off.py re-run on E300 with all three runs, 45 of 48 rows with a measured image: bend 126 | 161 | 163 (measured | Bmad | surrogate), shear -87 | -259 | -263, x rms with rows centred 123 | 116 | 127, curves against measured 147 (Bmad) and 139 (surrogate), Bmad against surrogate 55. Same reading as with two runs.
+- **Evaluation (scripts/stageG_gap_norowcorr.py):** the corrected E300 fit's state (from the last fit's state) re-rendered with the row correction switched off for the surrogate and for Bmad, against the measured 'none' targets; beside the comparison as fitted. 45 rows, both TCAV signs, medians:
+
+| | streaked: surrogate - measured | Bmad - measured | surrogate - Bmad | TCAV off: surrogate - measured | Bmad - measured | surrogate - Bmad |
+|---|---|---|---|---|---|---|
+| rows centred on each side's own TCAV-off image (as fitted) | 0.524 | 0.545 | 0.188 | 0.264 | 0.304 | 0.295 |
+| no row correction on any side | 0.652 | 0.695 | 0.256 | 0.759 | 0.886 | 0.454 |
+
+  Per run without the correction (streaked surrogate | Bmad against measured; TCAV off the same): 15668 0.631 | 0.648; 0.838 | 0.875. 15671 0.644 | 0.702; 0.883 | 1.037. 15673 0.660 | 0.715; 0.689 | 0.826.
+- **Reading:** this state was fitted with the bend removed on both sides, so nothing had asked it to get the bend right. Left in, the unstreaked images are three times further from the measured ones (0.26 -> 0.76) and the streaked ones 0.13 further. A refit would see that and move whatever changes x over energy, the movers first (07:42: the x movers alone halve the mismatch of the x-centre curves in the model). The surrogate also moves away from Bmad (0.19 -> 0.26), since the bend is where it is weakest.
+- **Is it the same as adding the measured bend as a fit term?** Mostly, for what the fit learns. Differences: (1) it brings in the whole uncorrected TCAV-off image and the bend inside the streaked images, not only the x-centre curve; with both TCAV signs (E300) the streaked pair separates bend from time, with one sign (E331) it does not; (2) the streaked comparison then depends on the surrogate's bend (60 to 70 % of Bmad's at E331), where a separate term would leave the streaked images as they are; (3) for E331 it changes only 16021, 16022 and 16035, since the other ten runs are uncorrected already, so E331's bend information is still one setpoint; (4) both routes would push any x-energy tilt made after the last model element or by the camera onto the movers.
+- **Not done, Ryan's to decide:** an E300 refit without the row correction (needs a fit option; targets exist for all three runs), then its Bmad probe.
