@@ -152,6 +152,28 @@ def _charges_fn(norm: dict, device: str):
     return injected_charges_nC(norm, norm["knob_keys"], lo, hi)
 
 
+def charges_from_pulses(norm: dict, device: str):
+    """knobs_norm (B, n_knob) -> (q_drive, q_witness) injected charges [nC] as the simulation splits them.
+
+    The drive-fraction input f is the height of the drive laser pulse (distgen t_dist weights d2 = f, d1 = 1 - f,
+    each Gaussian normalized by its peak) and every macroparticle carries the same charge, so the drive's charge
+    share is f sd / (f sd + (1 - f) sw), sd / sw the drive / witness pulse lengths. injected_charges_nC has the
+    share f itself, which is exact only for equal pulse lengths (register item 1; docs/stageG_log.md 11-23 10:30).
+    Its 1.001 / 0.999 weight convention is kept."""
+    keys = list(norm["knob_keys"])
+    lo, hi = (torch.tensor(norm[k], dtype=torch.float64, device=device) for k in ("knob_low", "knob_high"))
+    jq, jf, jd, jw = (keys.index(k) for k in ("distgen:total_charge:value", "drive_fraction",
+                                               "distgen:t_dist:dists:d2:sigma_t:value", "distgen:t_dist:dists:d1:sigma_t:value"))
+
+    def q(knobs_norm):
+        phys = lambda j: lo[j].to(knobs_norm) + knobs_norm[:, j] * (hi[j] - lo[j]).to(knobs_norm)
+        Q, f, sd, sw = phys(jq) / 1000.0, phys(jf), phys(jd), phys(jw)
+        share = f * sd / (f * sd + (1.0 - f) * sw)
+        return Q * share * 1.001, Q * (1.0 - share) * 0.999
+
+    return q
+
+
 def load_setup(config_path: str | Path = DEFAULT_CONFIG, device: str = "cpu") -> tuple:
     cfg = yaml.safe_load(Path(config_path).read_text())
     flow, norm, baseline = _load_flow(cfg, device)
