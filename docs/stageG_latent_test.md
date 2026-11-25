@@ -152,3 +152,4 @@ Steps on a pass:
 2. Smoke fit from a scratch copy of the fit runner. The runner asks for the latent at its mean (`scripts/run_stageE_fit.py:433`, `latent_mode="mean"`), and the fit code refuses that for a flow without a latent (`fit.py:589`): a flow without a latent needs `latent_mode=None`. The runner and the model list (`scripts/run_stageD2_reach.py` `CFGS`) belong to the fit session, so that change is theirs to make; the handover message names it.
 3. Message the fit session ("GPSR stage D XTCAV fit"): the new bundle, the code change above, the two reruns, the latest decisions, GPU 0.
 4. Redraw the figures for the incumbent against the new model; notebook entry in `lab-notebook/claude/analyses/` (Ryan 11-24).
+5. (Ryan 11-25) Also message the session working on the RL training run, which builds on whichever surrogate is best ("photoinjector-rl-a5", the only other session on the box as of 11-25): the same result and bundle, and that the model has no latent.
