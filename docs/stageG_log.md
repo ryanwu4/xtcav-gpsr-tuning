@@ -1868,3 +1868,41 @@ Chain scripts/stageG_e331_refit_charges.sh ended 23:37 (fit 20:29 to 22:10, 99.3
 - **Session values, unchanged in kind:** L1 day offset +0.71 (was +0.67), L2 day offset +1.95 (was +2.08), scan gains 0.68 to 0.96 (median 0.79; two runs at the 0.68 limit, as before), streak -9.9 % (was -9.6 %; the limit is -10 %), L2 at the pivot -30.9 to -33.0.
 - Not done, waiting for Ryan: joint refits (gate 2), any change to L1 or the injector priors (gates 1, 3), the package fix.
 - Gallery (measured, surrogate, Bmad; six steps per run, rendered 23:41): results/stageG/figures/gallery_s2e_efb_probe_E331_pulses_sign{1,2}.png. By eye on sign 1: at the long-bunch end of each scan surrogate and Bmad show the same image (0.23 to 0.38 apart); toward full compression Bmad breaks into separate blobs or smears the lower-energy bunch while the surrogate keeps a smooth S (0.45 to 0.95 apart). In the measured images the brightest spot is in the lower-energy bunch at most steps; both models put it in the higher-energy one. Not quantified.
+
+## 11-25 07:11 Why the surrogate is 0.40 from Bmad at E331: the horizontal phase space inside the bunches
+
+Ryan 11-25: look for the cause of the E331 difference; keep the centre of E331's share prior at the logbook value for now. Read-only work on existing probes, GPU 0, nothing fitted or tracked. New scripts: scripts/stageG_gap_images.py, stageG_gap_beams.py, stageG_gap_xswap.py, stageG_gap_pool.py, stageG_gap_train_density.py, stageG_gap_profiles.py, stageG_gap_xz_figure.py; outputs in results/stageG/gap/.
+
+- **Ruled out:**
+  - The charge model (entry 11-24 23:39: 0.400 -> 0.395).
+  - The final-focus section (stageG_ff_stretch_check.py on s2e_efb_probe_E331_pulses, 237 rows): Bmad's MFFF beam through the fit's Cheetah section gives Bmad's own image (0.000); the surrogate is 0.395 from Bmad at MFFF already. So the difference is in the surrogate's beam.
+  - Sharper images at E331, where the same displacement would cost more distance (stageG_gap_images.py): a Bmad image against itself shifted by one pixel is 0.098 (time) / 0.157 (energy) at E331 and 0.112 / 0.166 at E300; effective pixels 2,206 and 2,177.
+  - The fitted state's place in the training rows, as the main cause (stageG_gap_train_density.py): E331's fitted sextupole strengths do sit where training rows are thin (S1EL 825 kG at the 5th percentile; 478 training rows within 0.10 of the state in the six strengths against 7,715 for E300), but the E331 half of the joint bound fit has them at design (S1EL 1,384) and is 0.40 from Bmad too.
+  - Compression alone: by Bmad's witness length the E331 distance is 0.50 under 8 um and 0.33 at 16 to 30 um; E300 is 0.19 to 0.20 at 8 to 30 um.
+- **Where it sits in the image** (stageG_gap_images.py, every row rendered; surrogate against Bmad, E331 | E300): whole image 0.395 | 0.181; time projection 0.248 | 0.083; energy projection 0.110 | 0.084; after the best rigid shift 0.381 | 0.180. So it is on the time axis and it is not an offset.
+- **Test (stageG_gap_xswap.py): the same horizontal phase space in both beams.** In the surrogate's beam and in Bmad's, each bunch's (x, x') at the TCAV entrance is replaced by a Gaussian draw with the mean and covariance of Bmad's bunch, independent of z and energy; everything else as tracked; same screen path. Second variant: each beam keeps its own bunch means and covariances, so only the shape inside the bunch is removed. Median image distance, surrogate against Bmad:
+
+| state | rows | as is | own bunch offsets and sizes, no shape inside the bunch | the same horizontal phase space | two draws on one beam |
+|---|---|---|---|---|---|
+| E300 corrected, from the last fit's state | 48 | 0.188 | 0.134 | 0.124 | 0.014 |
+| E331 corrected | 119 | 0.392 | 0.226 | 0.169 | 0.021 |
+| E331 standing full fit | 79 | 0.401 | 0.212 | 0.181 | 0.025 |
+| E331 half of the joint bound fit (sextupoles at design) | 79 | 0.401 | 0.180 | 0.135 | 0.019 |
+| E331 reduced fit (limits_sub05f) | 79 | 0.247 | 0.177 | 0.157 | 0.014 |
+
+- **Reading:** what is left when the horizontal phase space is made equal is 0.12 to 0.18 on both days. The part carried by the horizontal phase space is 0.06 at E300 and 0.09 to 0.27 at the E331 states, and it is what makes the states differ. Most of it is the shape inside the bunch (how x and x' follow z and energy), not the bunches' offsets and sizes.
+- **It also carries the unevenness over rows and runs** (E331 corrected, 119 rows; horizontal part | the rest): witness under 8 um 0.41 | 0.18, over 30 um 0.14 | 0.16; Bmad's witness normalised x emittance at MFFF over 50 um 0.34 | 0.18, under 20 um 0.16 | 0.16; spacing under 100 um 0.34 | 0.17, over 170 um 0.17 | 0.16; per run 0.09 (16029) to 0.41 (16027) | 0.15 to 0.18. The rest is flat everywhere. E300: 0.03 to 0.08 | 0.11 to 0.14.
+- **What it is at the beam level** (stageG_gap_beams.py; each particle's unstreaked screen x, TCAV off, in bunch um = screen x / streak calibration, against its z; 30 equal-charge z slices per bunch; E331 79 rows, E300 48):
+
+| | E331 Bmad | E331 surrogate | E300 Bmad | E300 surrogate |
+|---|---|---|---|---|
+| drive: rms of the slice means (the part of x that follows z), um | 9.5 | 6.3 | 9.7 | 9.4 |
+| witness: the same | 17.6 | 10.9 | 8.9 | 7.9 |
+| drive: spread inside the slices, um | 12.3 | 14.0 | 7.0 | 8.5 |
+| witness: the same | 16.5 | 18.0 | 6.3 | 7.4 |
+
+  The streaked image's time axis shows z plus this x. At E331 the part of x that follows z is as large as the witness is long (17.6 against 17 um) and the surrogate has two thirds of it; at E300 it is half that size and the surrogate has it. Distance between the two unstreaked x profiles 0.448 at E331 and 0.147 at E300; between the z profiles 0.239 and 0.154.
+- **Figures:** results/stageG/figures/gap_xz_s2e_efb_probe_E331_pulses.png and gap_xz_s2e_efb_probe_E300_pulses_from_fit.png (x against z, Bmad above the surrogate; at E331 Bmad is a thin line with excursions of 60 to 80 um at one bunch's end on the compressed steps, the surrogate a wider cloud with less of the bend); gap_profiles_<probe>.png (time and energy projections at seven rows).
+- **Across states** (stageG_gap_pool.py: 14 E331 states and the two corrected E300 fits, 3,414 rows): the state's median distance goes with Bmad's witness x size at MFFF (rank correlation +0.74), x' size (+0.59) and x emittance (+0.53). E331 states where Bmad has a witness emittance of 35 to 55 um are 0.36 to 0.53 from Bmad, those with 10 to 26 um 0.23 to 0.26; E300 (22 um) 0.19 to 0.20.
+- **Side finding, for Ryan:** Bmad against the measured images when the shape inside its bunches is removed (Gaussian with Bmad's own bunch means and covariances): E331 corrected 0.700 -> 0.626, standing full fit 0.758 -> 0.668, joint bound half 0.734 -> 0.673, reduced fit 0.787 -> 0.767; E300 0.546 -> 0.555. So at the E331 states the bend of x along z that Bmad tracks takes its image away from the measured one. Either the machine's beam does not have it in this form, or these states are wrong in a way that makes it. Not decided.
+- **Not tested (the assistant's guesses):** E331's runs have one TCAV sign each, so a bend of x along z cannot be told from a change of the time scale there; E300 has both signs. Whether E331's streak at its -10 % limit and the sextupole strengths at their limits are the fit using this is open.
