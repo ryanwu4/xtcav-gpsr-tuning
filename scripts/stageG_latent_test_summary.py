@@ -22,7 +22,8 @@ RUNS = [("Incumbent: latent, 148k steps", "with2abc_tw512_long"),
         ("  + 30 epochs, KL weight 100", "with2abc_tw512_long_kl100"),
         ("  + 30 epochs, KL weight 1000", "with2abc_tw512_long_kl1000"),
         ("Latent, 74k steps (sibling)", "with2abc_tw512"),
-        ("No latent, 74k steps, from scratch", "with2abc_tw512_nolatent")]
+        ("No latent, 74k steps, from scratch", "with2abc_tw512_nolatent"),
+        ("No latent, 148k steps, from scratch", "with2abc_tw512_long_nolatent")]
 
 
 def load(p):

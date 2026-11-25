@@ -114,3 +114,15 @@ Filled in as the runs finish. The full table is `results/stageG/latent_test/summ
 - **Best model of this test:** the KL-weight-100 fine-tune of the incumbent (`with2abc_tw512_long_kl100`). It keeps the incumbent's 148k steps of training, so it beats the 74k-step no-latent model on every beam number.
 - **Not done, Ryan's to decide:** bundling that model under a new name, running Jessie's conformal card on it, and whether any fit should switch to it. The incumbent bundle is unchanged.
 - **Untested:** a from-scratch run with the KL weight at 100 from the start, and a 148k-step run without the latent.
+
+## Follow-up: no latent at the incumbent's length (started 2026-11-24 19:16)
+
+- **Why:** in the KL-weight-100 fine-tune the latent is inert: drawing it from the prior instead of using its mean leaves the 6D radius at 3.88 / 3.88 → 3.88 / 3.90 (160 held-out rows). A model without the latent is the cleaner design, but the 74k-step run cannot say how it does at full length.
+- **Run:** `with2abc_tw512_long_nolatent`, 804 epochs (148k steps) from scratch; the only setting that differs from the incumbent is `--beam-latent-dim 0` (checked against the incumbent's recorded settings). `scripts/stageG_latent_test_long.sh`, scope `stageG-latent-long-1124`, GPU 1, log `results/stageG/logs/latent_test_long.log`. Expected done about 22:40 on 11-25; scored with the same three scripts into the same table.
+- **Decisions (Ryan, 11-24):** start it on GPU 1; "if this performs well, this should be our new incumbent model".
+- **Compare with:** the incumbent and its KL-weight-100 fine-tune.
+- Nothing that exists is changed; the incumbent bundle stays as it is until Ryan has seen the result.
+
+### Result
+
+Filled in when the run is scored.
