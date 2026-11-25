@@ -126,3 +126,11 @@ Filled in as the runs finish. The full table is `results/stageG/latent_test/summ
 ### Result
 
 Filled in when the run is scored.
+
+### Figures (11-24)
+
+`scripts/stageG_latent_test_figure.py` draws the 6D error of a model with the latent beside one without it, on the same 480 held-out beams; output in `results/stageG/latent_test/figures/`.
+
+- `latent_vs_none_74k_radius.png`: per-beam 6D radius, and the share of simulated particles outside each radius against a perfect flow. With the latent 32 % / 37 % of the particles (drive / witness) lie outside the radius that should hold 95 %; without it 12 % / 15 %; a perfect flow has 5 %.
+- `latent_vs_none_74k_paired.png`: the same beams in both models. 480 of 480 drive beams and 479 of 480 witness beams are better without the latent.
+- To be redrawn for the incumbent against the 148k-step no-latent model when that run is scored.
