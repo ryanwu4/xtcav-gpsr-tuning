@@ -1955,3 +1955,19 @@ Ryan 11-25: test it on E300; the mover prior may be a bit wider, about +- 1 mm.
 - **Chain scripts/stageG_e300_norowcorr.sh, scope stageG-e300-norowcorr, log results/stageG/logs/e300_norowcorr.log, GPU 0:** the set-up of the corrected fit (stageG_e300_refit_charges.sh) plus --no-row-correction and the eight mover priors at 0 +- 1 mm (were 0.75; limits at 2 sigma = the surrogate's +- 2 mm). Code-path check passed (no input's range leaves the surrogate's box; movers 0 +- 0.001, limits +- 0.002). Start = the corrected fit (from the last fit's state) carried at the same physical inputs (the eight movers re-solved, none at a limit). Fit E300_H_long_e331conv_pulses_norowcorr started 08:11; then its Bmad probe s2e_efb_probe_E300_norowcorr; then the same fit from the prior state (the assistant's addition, as the two starts of 11-24) and its probe s2e_efb_probe_E300_norowcorr_prior.
 - **What to read from it:** how far the fit brings the TCAV-off distance down from 0.76 and the streaked from 0.65 (state as rendered at 08:00), with which inputs (the movers first); and in Bmad whether the bend of x over energy comes onto the measured one (stageG_gap_off.py on the new probes).
 - Expected: first fit about 08:35, its probe about 09:15, second fit about 08:55, chain end about 09:55.
+
+## 11-25 08:35 E300 without the row correction, first fit: the model's bend comes onto the measured one, the streaked fit keeps its level
+
+Fit E300_H_long_e331conv_pulses_norowcorr (from the corrected fit's state, 08:11 to 08:33, 21.7 min). Its Bmad probe is tracking; the second start is fitting.
+
+| E300 state | image loss | TCAV-off images, uncorrected: surrogate against measured | x-centre curves: surrogate against measured, um | bend rms: measured, surrogate, um | shear: measured, surrogate, um |
+|---|---|---|---|---|---|
+| corrected fit (row correction on both sides), rendered without it | 0.464 (with the correction) | 0.759 | 139 | 126, 163 | -87, -263 |
+| refit without the row correction | 0.473 | 0.447 | 49 | 126, 147 | -87, -92 |
+
+(scripts/stageG_gap_off_fit.py, 45 rows with a measured TCAV-off image. The two image losses are against different measured targets, clean and none.)
+
+- **Per run the model now follows the measured bend** (bend rms measured | surrogate; shear the same): 15668 168 | 153; -225 | -252. 15671 63 | 47; +23 | -82. 15673 123 | 148; -55 | -68. Before: surrogate 187 / 148 / 144 and shear -482 / -381 / -169.
+- **Movers, um (corrected fit -> this fit):** S1EL x +28 -> -175, y +104 -> -143; S2EL x -670 -> -573, y -366 -> +37; S2ER x -543 -> -327, y -600 -> -415; S1ER x +267 -> +148, y +13 -> -230. All inside 0.6 mm, so the wider prior was not needed.
+- **Other inputs that moved by more than half a prior width:** the right-side sextupole differences S3ER -5 -> +10 kG (1.3 widths) and S1ER +21 -> +3 kG (1.3), S3EL -1157 -> -1143 kG (1.2), the solenoid (1.0), S2ER difference 63 -> 41 kG (0.7). Session values much as before: L1 day offset +1.69 (was +1.65), L2 -1.49 (-1.69), gains 0.78 / 0.73 / 0.73 (0.81 / 0.81 / 0.68), streak -3.1 % (-4.7 %), BC14 peak at -34.47 / -34.55 / -33.80. Pulls 1.07 rms (1.11), largest 1.98.
+- **Reading so far (surrogate only):** asking the fit for the bend costs the streaked images almost nothing (0.473 against 0.464) and takes two thirds of the x-centre mismatch and 40 % of the uncorrected TCAV-off distance away, by sextupole strength differences of 15 to 20 kG and mover changes of 0.1 to 0.4 mm. Whether Bmad agrees is what the probe will show.
