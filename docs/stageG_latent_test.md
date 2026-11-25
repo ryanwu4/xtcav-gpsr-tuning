@@ -134,3 +134,21 @@ Filled in when the run is scored.
 - `latent_vs_none_74k_radius.png`: per-beam 6D radius, and the share of simulated particles outside each radius against a perfect flow. With the latent 32 % / 37 % of the particles (drive / witness) lie outside the radius that should hold 95 %; without it 12 % / 15 %; a perfect flow has 5 %.
 - `latent_vs_none_74k_paired.png`: the same beams in both models. 480 of 480 drive beams and 479 of 480 witness beams are better without the latent.
 - To be redrawn for the incumbent against the 148k-step no-latent model when that run is scored.
+
+### Handover if the long no-latent run passes (Ryan 11-24 ~20:30)
+
+Ryan: "when you complete this training run and if results are satisfactory, can you send a signal to other agents to use this as the incumbent and rerun the latest fit/training run with this surrogate?" Settled by interview:
+
+| Question | Ryan's answer |
+|---|---|
+| Pass bar | 6D radius at or below 4.0 for both bunches; image error against Bmad at or below 0.43; spacing error at or below 5.0 µm; a short smoke fit runs with the model |
+| What the fit session reruns | the E300-alone full fit and the joint E300 + E331 fit with separate machine states |
+| Charge-share correction in the reruns | whatever decisions stand when the training finishes ("it should use the latest decisions") |
+| If the bar is missed | report and wait; the incumbent stays |
+
+Steps on a pass:
+
+1. Bundle the model under a new name beside the incumbent's (`models/c_h_long_nolatent_ema`; `facet2-twobunch-cnf/scripts/export_bundle.py`, `configs/knob_meta_stageG_energyfb.yaml`). `models/c_h_long_ema` is not touched.
+2. Smoke fit from a scratch copy of the fit runner. The runner asks for the latent at its mean (`scripts/run_stageE_fit.py:433`, `latent_mode="mean"`), and the fit code refuses that for a flow without a latent (`fit.py:589`): a flow without a latent needs `latent_mode=None`. The runner and the model list (`scripts/run_stageD2_reach.py` `CFGS`) belong to the fit session, so that change is theirs to make; the handover message names it.
+3. Message the fit session ("GPSR stage D XTCAV fit"): the new bundle, the code change above, the two reruns, the latest decisions, GPU 0.
+4. Redraw the figures for the incumbent against the new model; notebook entry in `lab-notebook/claude/analyses/` (Ryan 11-24).
