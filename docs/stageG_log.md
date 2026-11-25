@@ -1833,3 +1833,19 @@ Ryan: could the drive-witness split be closer to 0.67 if particles were lost alo
   - Image distance over all 99 steps (median): 0.564 old, 0.562, 0.560; per run within 0.013 of the old fit.
   - **The two starts do not reach one state:** inputs differ by 0.44 widths rms (laser truncation radius 1.16, a pulse length 1.02, MTE 0.81, BC20 setpoint offset 0.74, solenoid 0.67, drive fraction 0.63). They agree on the share (0.72 to 0.74, the logbook has 0.72), the L1 offset, the gains and the BC14 peak. Whether Bmad tells them apart: probes s2e_efb_probe_E300_pulses (tracking since 20:02) and s2e_efb_probe_E300_pulses_from_fit (next).
 - **E331 refit started 20:24, fit started 20:29** (scripts/stageG_e331_refit_charges.sh, scope stageG-e331-refit-charges, log results/stageG/logs/e331_refit_charges.log; commit 5bb1b38): corrected charge model, drive-fraction centre 0.692 (share 0.73 at the prior pulse lengths; Ryan agreed), --box-bounds E331 (drive fraction 0.64 .. 0.761; code-path check: no input's range leaves the surrogate's range). Start: the continued fit carried over at the same physical inputs (scripts/stageG_carry_state.py: drive fraction 0.6817, pull -1.98 -> -0.30; S1ER / S3ER re-solved by 0.01 kG). Ryan was told at 20:07 it would start unless he said hold; no reply. Its Bmad probe s2e_efb_probe_E331_pulses follows (237 rows, about 1.5 h after the E300 probes).
+
+## 11-24 21:20 Bmad confirms the corrected E300 fits: 0.54 against the measured images as tracked, both starts
+
+- **Probes scored 20:41 and 21:17** (48 rows each, none failed; scripts/stageG_probe_compare.py --common; image distance to the measured images, median; paired against the last fit's probe, 95 % range):
+
+| E300 state | Bmad's drive share | Bmad against measured, as tracked | surrogate against measured | surrogate against Bmad | per run (Bmad) | paired against the last fit |
+|---|---|---|---|---|---|---|
+| last fit, old charge model | 0.775 (the fit rendered 0.720) | 0.742 | 0.544 | 0.493 | 0.712 / 0.588 / 0.785 | |
+| corrected, from the prior state | 0.737 | 0.543 | 0.539 | 0.202 | 0.565 / 0.543 / 0.532 | -0.158 [-0.180, -0.143] |
+| corrected, from the last fit's state | 0.721 | 0.546 | 0.540 | 0.188 | 0.563 / 0.542 / 0.540 | -0.170 [-0.195, -0.141] |
+
+- **Reading:** with the charges split as the simulation splits them, Bmad at the fitted state is as close to the measured images as the fit says (0.543 / 0.546 against 0.539 / 0.540), with nothing re-weighted. Bmad's share is the fit's (0.737 and 0.721 against 0.738 and 0.721). The surrogate is 0.19 to 0.20 from Bmad, the level the re-weighting test had. The 0.544 that the re-weighting of 11-23 gave as what Bmad would reach is reached; the tracked check without a refit had 0.620.
+- **The two starts are the same in Bmad:** paired difference -0.004 [-0.008, -0.002] (from the last fit's state slightly closer), although their inputs differ by 0.44 widths rms. So those differences lie along directions neither the images nor Bmad resolve.
+- Gallery of the fit from the last fit's state (measured, surrogate, Bmad; six steps per run): results/stageG/figures/gallery_s2e_efb_probe_E300_pulses_from_fit_sign{1,2}.png. Surrogate and Bmad now show the same images (per step 0.14 to 0.21 apart).
+- Unchanged by the correction, so still open: L1 day offset +1.45 / +1.65, BC14 peak 2.4 to 2.8 deg from the simulation's, scan gains 0.81 / 0.81 / 0.68 to 0.70, the injector block at 1.4 to 1.7 widths.
+- E331 refit: fitting since 20:29.
