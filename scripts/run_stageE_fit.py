@@ -98,6 +98,9 @@ def is_mfff(norm):
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 BEAM_FRAME = False                # --beam-frame: render window centred on the beam (ForwardModel.beam_frame, 11-03)
+ROW_CORRECTION = True             # --no-row-correction: no row correction on any side (measured targets variant 'none', the
+                                  # model's row correction off on every row), so the bend of x over energy stays in the
+                                  # images and in the TCAV-off channel (Ryan 11-25, test on E300)
 CHARGE_MODEL = "input"            # --charge-model: "input" the drive's charge share is the drive-fraction input (all fits to
                                   # 11-23); "pulses" the simulation's split, from pulse heights and lengths (Ryan 11-24)
 L1_SESSION_SIGMA = {"E331": 5.0}
@@ -187,6 +190,8 @@ def e300_runs(targets_tag="_streak0.6", windows="step_selection.json"):
                      "targets": spec["targets"].replace(".npz", f"{targets_tag}.npz"),
                      "window": sel[spec["dataset"]]["kept_steps"], "heldout": [], "separation_ps": None,
                      "off_only": False})
+        if not ROW_CORRECTION:
+            runs[-1].update({"targets": runs[-1]["targets"].replace("rowref_clean", "rowref_none"), "row_center": False})
         if E300_PEG:
             c = float(E300_PEG["bc14_centre_scan"][r])
             runs[-1].update({"l2_ref": float(E300_PEG["l2_anchor_deg"]) - c, "pivot_scan_deg": c,
@@ -227,10 +232,11 @@ def l1_episode_arrays(spec, runs):
 
 
 def _e331_targets(run):
-    v = "matched" if run in E331_ROWREF_MATCHED else "none"
+    rc = run in E331_ROWREF_MATCHED and ROW_CORRECTION
+    v = "matched" if rc else "none"
     if E331_TARGETS_DIR:
-        return f"{E331_TARGETS_DIR}/{run}.npz", run in E331_ROWREF_MATCHED
-    return f"results/stageE/{run}/targets_rowref_{v}_streak0.6.npz", run in E331_ROWREF_MATCHED
+        return f"{E331_TARGETS_DIR}/{run}.npz", rc
+    return f"results/stageE/{run}/targets_rowref_{v}_streak0.6.npz", rc
 
 
 def e331_runs():
@@ -735,9 +741,10 @@ def init_gains(models, paths):
 def configure_from_fit(d):
     """Set this module's settings as the fit that wrote the fit JSON `d` had them (model, frame, session priors,
     streak bound, frozen per-run L2, E300 windows), so make_models + load_state rebuild its models (diagnostics)."""
-    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP, E331_TARGETS_DIR, CHARGE_MODEL
+    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP, E331_TARGETS_DIR, CHARGE_MODEL, ROW_CORRECTION
     MODEL, RUN_GAIN, BEAM_FRAME = d["model"], d["run_gain"], d.get("beam_frame", False)
     CHARGE_MODEL = d.get("charge_model", "input")
+    ROW_CORRECTION = d.get("row_correction", True)
     E331_TARGETS_DIR = d.get("e331_targets")
     N_PARTICLES, CHUNK, W_SEP = d["n_particles"], d["chunk"], d.get("sep_term", {}).get("w_sep", W_SEP)
     tags, win = d.get("targets_tag_e300", "_streak0.6"), d.get("e300_windows", "step_selection.json")
@@ -842,7 +849,7 @@ def score_full(st, sessions, variant, device):
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP, E331_TARGETS_DIR, SUBSPACE, CHARGE_MODEL
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP, E331_TARGETS_DIR, SUBSPACE, CHARGE_MODEL, ROW_CORRECTION
     global LAMBDA_REACH, MODEL2
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
@@ -862,6 +869,8 @@ def main():
     ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")
     ap.add_argument("--charge-model", choices=("input", "pulses"), default="input",
                     help="charge of each bunch: input = share is the drive-fraction input; pulses = from pulse heights and lengths, as the simulation")
+    ap.add_argument("--no-row-correction", action="store_true",
+                    help="no row correction on any side: measured targets variant 'none', the model's row correction off")
     ap.add_argument("--w-sep", type=float, default=W_SEP, help="weight of the E331 drive-witness separation term (0 = off)")
     ap.add_argument("--init-state", nargs="+", default=None,
                     help="one single-session fit or probe JSON per session (--sessions order); restart --seed0 starts there")
@@ -931,6 +940,7 @@ def main():
     N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = args.n_particles, args.chunk, args.subset_frac, args.subset_tail
     MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP = args.model, not args.shared_gain, args.smoke, args.beam_frame, args.w_sep
     CHARGE_MODEL = args.charge_model
+    ROW_CORRECTION = not args.no_row_correction
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
     for sn, mu, sg in args.l2_session:
         L2_SESSION[sn] = (float(mu), float(sg))
@@ -968,7 +978,7 @@ def main():
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
            "n_particles": N_PARTICLES,
-           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME, "charge_model": CHARGE_MODEL,
+           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME, "charge_model": CHARGE_MODEL, "row_correction": ROW_CORRECTION,
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "init_state": args.init_state, "e331_targets": E331_TARGETS_DIR,
            "subspace": {"file": args.subspace[0], "weight": float(args.subspace[1])} if args.subspace else None,
