@@ -41,10 +41,11 @@ PX_UM = 30.5
 
 
 def measured_off(run):
-    """{step: raw TCAV-off image in the model's orientation (rows flipped, as orient_targets does)}, scan values."""
+    """{step: raw TCAV-off image in the model's orientation (rows flipped, as orient_targets does)}, scan values.
+    step = position in the file, counted from 0 as the fit and the probes count (the file's own 'steps' labels start at 1)."""
     z = np.load(REPO / NONE[run])
     ok = z["n_off"] > 0
-    return {int(s): z["off_images"][i][::-1].copy() for i, s in enumerate(z["steps"]) if ok[i]}, {int(s): float(v) for s, v in zip(z["steps"], z["scan_vals_deg"])}
+    return {i: z["off_images"][i][::-1].copy() for i in range(len(ok)) if ok[i]}, {i: float(v) for i, v in enumerate(z["scan_vals_deg"])}
 
 
 def raw_off(m, beam, qd, qw):

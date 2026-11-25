@@ -41,7 +41,7 @@ def main():
         if (REPO / path).exists():
             raw = load_targets({"targets_npz": path}, device=dev)
             o = F.orient_targets(raw, *F.HYP[m.session])
-            meas[run] = (o["images"], o["off"], {int(s): k for k, s in enumerate(np.load(REPO / path)["steps"])})
+            meas[run] = (o["images"], o["off"], {k: k for k in range(o["off"].shape[0])})   # step = position, from 0, as the fit counts
     rows = [r for r in probe["rows"] if r["point"] == "fit" and r["run"] in meas][::every]
     out = []
     for r in rows:
