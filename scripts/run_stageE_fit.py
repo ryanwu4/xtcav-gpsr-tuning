@@ -440,7 +440,7 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
     m = ForwardModel(s, base, session_voltage(cfg, s_setup, sname), n_particles=N_PARTICLES,
                      fit_veff=sname in VEFF_SIGMA or sname in VEFF_BOUND,
                      scan_deg=scan, anchor="none", image_anchor=True, l2ref_nuisance=True,
-                     l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean",
+                     l1ref_nuisance=True, seed=seed, base_off_norm=base, latent_mode="mean" if s.latent_dim else None,   # None: a flow without a beam latent
                      row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
                      beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
     m.session = sname

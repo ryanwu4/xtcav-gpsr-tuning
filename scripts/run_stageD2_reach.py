@@ -128,7 +128,8 @@ CFG_GSC = REPO / "configs" / "fit_stageG_scratch_15673.yaml"  # Stage G MFFF mod
 CFG_GP = REPO / "configs" / "fit_stageG_probe_15673.yaml"  # = CFG_GSC fine-tuned on + the Bmad probe rows (c_g_probe_ema, Ryan 11-09)
 CFG_HL = REPO / "configs" / "fit_stageH_long_15673.yaml"  # energy-feedback frame: all data, x4 weights, 804 epochs (c_h_long_ema, 11-17)
 CFG_HLB = REPO / "configs" / "fit_stageH_long_boxcentre_15673.yaml"  # = CFG_HL with the prior centres at movers 0 / L0B -13 deg (11-18)
-CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F, "cnf_g_early": CFG_GE, "cnf_g_smoke": CFG_GS, "cnf_g_bc20": CFG_GB, "cnf_g_scratch": CFG_GSC, "cnf_g_probe": CFG_GP, "cnf_h_long": CFG_HL, "cnf_h_long_boxcentre": CFG_HLB,
+CFG_HNB = REPO / "configs" / "fit_stageH_long_nolatent_boxcentre_15673.yaml"  # = CFG_HLB on the same recipe trained without the beam latent (c_h_long_nolatent_ema, 11-25)
+CFGS = {"cnf": CFG_D2, "cnf_wide": CFG_D2W, "cnf_wide2": CFG_EW2, "cnf_f_ctrl": CFG_FC, "cnf_f": CFG_F, "cnf_g_early": CFG_GE, "cnf_g_smoke": CFG_GS, "cnf_g_bc20": CFG_GB, "cnf_g_scratch": CFG_GSC, "cnf_g_probe": CFG_GP, "cnf_h_long": CFG_HL, "cnf_h_long_boxcentre": CFG_HLB, "cnf_h_long_nolatent_boxcentre": CFG_HNB,
         "xtcav23": CFG_D}
 TARGET_FILES = {"deployed": None,  # the Stage D targets.npz (config targets_npz)
                 "clean": "results/stageD2/15673/targets_rowref_clean.npz",

@@ -84,7 +84,8 @@ def bmad_beam(m, h5):
 def cnf_spacing(m, row):
     k = m.knobs()[[row]].float()
     fl = m.s.flow
-    dr, wi = (fl.sample_bunch(k, j, m.n, z=z.to(k), s=fl.latent_prior_params(k, j)[0]) for j, z in ((0, m.zd), (1, m.zw)))
+    lat = lambda j: {} if m.latent_mode is None else {"s": fl.latent_prior_params(k, j)[0]}      # {}: a flow without a beam latent
+    dr, wi = (fl.sample_bunch(k, j, m.n, z=z.to(k), **lat(j)) for j, z in ((0, m.zd), (1, m.zw)))
     return float(inter_bunch(dr.double(), wi.double())["bunch_spacing"][0])
 
 
