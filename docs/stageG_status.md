@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-25 20:17
+Last updated: 11-25 21:07
 
 **Running (11-25 20:17): the E331 fit without the row correction, current surrogate, on GPU 0 (scope stageG-e331-norowcorr, started 20:16, one start from the corrected-charge refit's state, then its Bmad probe s2e_efb_probe_E331_norowcorr).** Ryan 11-25 19:36 (log 11-25 20:17): no row correction on any side for E300 and E331 from now on; mover prior 0 +- 1 mm on both days; both E300 states below stand as references; every reference fit from now on gets random restarts; when the long no-latent surrogate has landed (training ends about 22:15, then scoring) the E300 and E331 fits are repeated with it and a notebook entry follows; both GPUs allowed for that after agreeing with the RL session. Agreed with the RL session: one fit of mine at a time on GPU 0 (about 45 GB), it uses up to about 30 GB there. GPU 1 also holds another user's 61 GB job, so no fit fits there while it runs. **Next (mine, tonight): bundle and fit model for the no-latent surrogate, then the queue of E300 and E331 fits with it (prior-state start plus random restarts), each with its Bmad probe; then the notebook entry.**
 
