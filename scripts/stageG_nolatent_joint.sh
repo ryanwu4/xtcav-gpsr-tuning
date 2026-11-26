@@ -22,10 +22,16 @@
 # With "separate" as the first argument: instead the joint fit with separate machine states (variant B, only the image
 # blur shared; start = the two prior-state fits; E300+E331_H_long_nolatent_norowcorr_separate) and its two probes.
 # Rerunning skips finished steps.
-#   nohup setsid systemd-run --user --scope --quiet --unit=stageG-nolatent-joint bash scripts/stageG_nolatent_joint.sh \
-#     > results/stageG/logs/nolatent_joint.log 2>&1 < /dev/null &
+# GPU: 0 by default. With JOINT_GPU=1 in the environment the fit runs on GPU 1 (an E331 fit takes 97 min there and
+# about three times as long on GPU 0 beside the RL session's runs; docs/stageG_log.md 11-26 02:32): it starts once the
+# early restarts' chain (scope stageG-nolatent-early) has ended and GPU 1 is clear by that chain's rule (room for a
+# fit, no other user's process seen on it for 30 min), and goes to GPU 0 if GPU 1 has not been clear for an hour.
+# No other chain of mine may be waiting for GPU 1 at that time (scripts/stageG_nolatent_continue.sh is started only
+# after results/stageG/logs/nolatent_queue/joint_done exists).
+#   JOINT_GPU=1 nohup setsid systemd-run --user --scope --quiet --unit=stageG-nolatent-joint-b bash scripts/stageG_nolatent_joint.sh \
+#     >> results/stageG/logs/nolatent_joint.log 2>&1 < /dev/null &
 set -u
-GPU=0
+GPU=${JOINT_GPU:-0}
 MODE=${1:-common12}
 cd /home/rwu4/photoinjector-rl/xtcav-gpsr-tuning
 . scripts/stageG_efb_chain_lib.sh
@@ -44,9 +50,24 @@ half() {       # half SESSION JOINT_TAG PROBE_NAME: the session's half of a join
   nprobe $NAME ${SES}_from_$TAG
 }
 
+if [ $GPU = 1 ]; then      # keep the time of the last sighting of another user's process on GPU 1, as the early restarts' chain does
+  SEEN=$Q/gpu1_other_seen
+  [ -f $SEEN ] || date +%s > $SEEN
+  ( while :; do others_on 1 && date +%s > $SEEN; sleep 60; done ) & WATCH=$!
+  trap "kill $WATCH 2> /dev/null" EXIT
+fi
 log "waiting for the two prior-state fits ($F300, $F331)"
 until done_fit $F300 && done_fit $F331; do sleep 60; done
-until gpu_ok 0; do sleep 60; done
+if [ $GPU = 1 ]; then
+  until ! systemctl --user is-active --quiet stageG-nolatent-early.scope; do sleep 60; done
+  T0=$(date +%s)
+  until [ "$(gpu_free 1)" -ge $NEED_FIT ] 2> /dev/null && ! others_on 1 && [ $(( $(date +%s) - $(cat $SEEN) )) -ge 1800 ]; do
+    [ $(( $(date +%s) - T0 )) -ge 3600 ] && { GPU=0; export CUDA_VISIBLE_DEVICES=0; log "GPU 1 has not been clear for an hour"; break; }
+    sleep 60
+  done
+fi
+[ $GPU = 0 ] && until gpu_ok 0; do sleep 60; done
+log "the joint fit's steps run on GPU $GPU"
 
 if [ $MODE = separate ]; then
   TAG=E300+E331_H_long_nolatent_norowcorr_separate
