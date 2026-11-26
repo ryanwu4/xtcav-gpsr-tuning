@@ -2118,3 +2118,29 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - **E331 without the row correction, current surrogate, in Bmad (probe s2e_efb_probe_E331_norowcorr, 237 rows, all tracked, 1.37 h; scoring took 50 min beside four other processes on GPU 0).** Against the corrected-charge refit's probe (s2e_efb_probe_E331_pulses, with the row correction on 16021 / 16022): Bmad - measured 0.694 (0.696), surrogate - measured 0.583 (0.590), surrogate - Bmad 0.421 (0.395), separation ratio 1.01 (1.02); paired -0.012 [-0.012, -0.010]. Per run the ten runs that never had the correction improve by 0.00 to 0.05; 16021 0.674 (0.681); 16022 0.628 (0.568), the one run that gets worse, and one of the two whose measured targets changed.
   - Bend on the 38 rows with a measured TCAV-off image (stageG_gap_off.py, means over rows): measured 120 um rms, Bmad 248, surrogate 127; the x-centre curves differ by 223 um between Bmad and measured (214 with the row correction, on 19 rows) and by 141 between surrogate and measured (151). So dropping the row correction did not bring Bmad's bend to the measured one at E331: the surrogate has half of Bmad's bend at the same state, and the fit sees the surrogate.
 - GPU time: with two scorers, the E331 fit and the RL session's two runs on GPU 0, the E331 prior-state fit is slower than planned (started 23:50).
+
+## 11-26 02:32 The joint fit moved to GPU 1; E300 restarts 1 and 2 are worse in Bmad too; E331 restart 1
+
+- **Schedule change (my call; Ryan asked for the joint fit early).** E331 restart 1 took 97 min on GPU 1 alone. E331 from the prior state has been on GPU 0 since 23:50, beside the RL session's two runs and the probe scoring, and is not done after 2 h 40 min. E300 took 54 min there against 18 to 19 min on GPU 1, so a fit on GPU 0 is about three times slower: the E331 fit should end near 04:30 to 05:00, and a joint fit on GPU 0 (both days' rows, about 2 h alone) would end near 10:00. Changed between 02:30 and 02:32:
+  - The joint chain, which was only waiting, was stopped and started again with JOINT_GPU=1 (scope stageG-nolatent-joint-b; scripts/stageG_nolatent_joint.sh, default unchanged). The joint fit now runs on GPU 1 once the E331 prior-state fit is done and the early restarts' chain has ended (E331 restart 3, about 05:45), by that chain's rule for other users' processes. If GPU 1 has not been clear for an hour it goes to GPU 0. Expected end about 08:00.
+  - The continuation chain, also only waiting, was stopped: two chains waiting for GPU 1 could start together, and two fits do not fit in its memory (45 GB each of 82). It is started again once results/stageG/logs/nolatent_queue/joint_done exists (it then waits for the queue's fits by itself).
+  - Dry run of the changed script with stubs, four cases (GPU 1 after the early chain ends; GPU 1 never clear, so GPU 0 after the hour; default GPU 0; another user's process on GPU 1 first): as written. No running fit was touched.
+- **E300 restarts 1 and 2 in Bmad (probes s2e_efb_probe_E300_nolatent_norowcorr_r1, _r2; 48 rows each, all tracked; scripts/stageG_probe_compare.py --common).**
+
+  | | from the prior state | restart 1 | restart 2 |
+  |---|---|---|---|
+  | image loss of the fit | 0.458 | 0.508 | 0.525 |
+  | streaked: Bmad - measured | 0.555 | 0.603 | 0.638 |
+  | streaked: surrogate - measured | 0.540 | 0.579 | 0.606 |
+  | streaked: surrogate - Bmad | 0.192 | 0.194 | 0.210 |
+  | Bmad - measured, run 15668 | 0.559 | 0.634 | 0.636 |
+  | Bmad - measured, run 15671 | 0.646 | 1.011 | 1.050 |
+  | Bmad - measured, run 15673 | 0.551 | 0.579 | 0.597 |
+  | Bmad's separation over the measured one | 1.00 | 1.01 | 1.04 |
+  | TCAV off: Bmad's x centre over the energy rows, um rms (measured 125) | 150 | 144 | 177 |
+  | TCAV off: x-centre curves, Bmad - measured, um | 52 | 53 | 59 |
+
+  - Paired against the prior-state fit, Bmad - measured: restart 1 +0.031 [+0.028, +0.034], restart 2 +0.027 [+0.021, +0.035]. Bmad orders the three states as the fits' image loss does, and the surrogate stays 0.19 to 0.21 from Bmad at all three.
+  - Run 15671 carries most of the difference. The fits' own scores on its fitted rows (n 5): 0.557 from the prior state, 0.986 and 1.013 in restarts 1 and 2, 0.628 in restart 3. In restarts 1 and 2 that run's L1 phase ended 2.0 and 2.6 deg below the prior-state fit's (-24.8 and -25.4 against -22.8 deg) and its L2 scan gain at 0.82 and 1.01 (0.72). The random start moves each run's own L1 shift by 0.5 deg rms, and this run has 5 fitted rows. So restarts 1 and 2 are mostly one run's own phase in another minimum, not another machine state.
+  - Restart 3 is different: run 15671 is fitted (0.628), all three runs are 0.06 to 0.10 worse, L1 is 0.5 to 1.3 deg lower on every run and the streak +0.8 % (-0.1 % from the prior state). Its Bmad probe is tracking (since 02:22).
+- **E331 restart 1 with the new surrogate (97.4 min on GPU 1): image loss 0.2610.** The current surrogate's fit without the row correction ended at 0.2392 (other surrogate, other start). Pulls 0.69 rms, largest 1.80 (solenoid), none at a limit; the current surrogate's fit has 1.03 rms and four inputs at a limit. The two states are 1.09 prior widths rms apart (gun phase +0.53 against -1.68, S3EL strength -0.02 against +1.91, S1EL x mover +644 against -697 um, BC14 offset -0.99 against +1.11). The solenoid is low in both (-1.80, -2.00), as on E300 (-1.04 +- 0.21 over four starts). L1 / L2 session offsets +0.81 / +2.39 deg, streak -8.1 %. Which deviations hold needs the prior-state fit and the other restarts.
