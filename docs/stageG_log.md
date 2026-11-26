@@ -1993,3 +1993,38 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - Gallery: results/stageG/figures/gallery_s2e_efb_probe_E300_norowcorr_sign{1,2}.png. Bend figures re-made: gap_off_s2e_efb_probe_E300_norowcorr.png, gap_off_s2e_efb_probe_E300_norowcorr_prior.png, gap_off_s2e_efb_probe_E300_pulses_from_fit.png.
 - GPU 0 note: two RL training jobs of another session (train_bptt, configs/rl/newframe_2026-11-25) run on GPU 0 since about 08:52; not mine, not touched. The second fit took 33 min beside them.
 - **For Ryan (nothing applied):** whether E300 fits drop the row correction from now on; the same for E331 (16021, 16022, 16035 would need their 'none' targets; the other ten runs are uncorrected already); which E300 state stands as reference.
+
+## 11-25 20:17 Ryan's decisions on the row correction; E331 refit without it started; GPU sharing agreed with the RL session
+
+- **Ryan 11-25 19:36 (verbatim):** "Lets try without row correction for everything. wider mover prior is good. lets note both e300 fit states. in the future, I think we should do multiple random restarts to see if perturbations are unique or robust. lets make a notebook entry after this new surrogate comes in tonight and we repeat the procedure with the new surrogate. when that happens, also negotiate with the RL agent for gpu access, you can use both"
+- **What this decides:** no row correction on any side for E300 and E331 from now on (fit option --no-row-correction, measured targets variant 'none'); sextupole mover prior 0 +- 1 mm on both days (limits +-2 mm = the surrogate's range); both E300 states of the 10:28 entry stand as references (below); every reference fit from now on gets random restarts beside the prior-state start; when the long no-latent surrogate has landed the fits are repeated with it and the notebook entry is written after that; both GPUs allowed for the repeat after agreeing with the RL session.
+- **The two E300 reference states (no row correction, current surrogate):**
+
+  | | from the corrected fit's state | from the prior state |
+  |---|---|---|
+  | Fit | E300_H_long_e331conv_pulses_norowcorr | E300_H_long_e331conv_pulses_norowcorr_prior |
+  | Bmad probe | s2e_efb_probe_E300_norowcorr | s2e_efb_probe_E300_norowcorr_prior |
+  | Image loss | 0.4733 | 0.4773 |
+  | Bmad - measured, streaked | 0.547 | 0.562 |
+  | Surrogate - measured / surrogate - Bmad | 0.570 / 0.232 | 0.577 / 0.236 |
+  | TCAV off, Bmad - measured | 0.475 | 0.458 |
+  | Bmad's x-centre curve from measured [um] | 56 | 48 |
+  | L1 day / L2 day shift [deg] | +1.69 / -1.49 | +1.60 / -1.44 |
+  | Scan gains 15668 / 15671 / 15673 | 0.78 / 0.73 / 0.73 | 0.78 / 0.73 / 0.68 |
+  | Streak | -3.1 % | -0.5 % |
+  | Pulls rms (max) | 1.07 (1.98) | 0.91 (1.75) |
+  | Movers x / y [um]: S1EL | -175 / -143 | +142 / +163 |
+  | S2EL | -573 / +37 | -318 / -188 |
+  | S2ER | -327 / -415 | -294 / -279 |
+  | S1ER | +148 / -230 | +226 / +5 |
+
+  The two differ by 0.51 prior widths rms (largest: S2ER_dkG 1.69, drive pulse 0.92, MTE 0.86, drive fraction 0.75, BC20 offset 0.75) and by +0.010 [+0.006, +0.015] in Bmad against the measured images. Neither is preferred; a quoted E300 input value needs both.
+- **E331 without the row correction, current surrogate (scripts/stageG_e331_norowcorr.sh, scope stageG-e331-norowcorr):**
+  - Measured targets without the row correction built for 16021 and 16022 (scripts/build_targets_variants.py --variant none; logs results/stageG/logs/gap_off_targets_none_E331_1602{1,2}.log). Same steps, scan values and masks as the matched variant. 16021: the same 462 shots. 16022: 458 shots against 466 (6 steps differ, by at most 2 shots); the camera-artifact region is found on the images as built, so it differs between the variants (as it does for 16023, clean against none). Not looked into further.
+  - Set-up: that of the corrected-charge refit (E331_H_long_limits_psdl1_gain088_pulses; share prior centre at the logbook value) plus --no-row-correction and the eight movers at 0 +- 1 mm.
+  - Code-path check (3 iterations) passed: image loss 0.4258 (the corrected-charge set-up gave 0.4242 at the same point), no input outside its limits, the switch recorded in the fit file. It took 24.5 min instead of 3 because GPU 0 is time-shared (below).
+  - Start: the corrected-charge refit's state carried over at the same physical inputs (32 inputs, the 8 movers re-solved for the wider prior, none at a limit).
+  - Full fit E331_H_long_limits_psdl1_gain088_pulses_norowcorr started 20:16 on GPU 0, then its Bmad probe data/s2e_efb_probe_E331_norowcorr. **One start only, my choice:** GPU 0 is shared tonight and the fits are repeated from several starts with the new surrogate; the prior-state start with the current surrogate is left out unless Ryan wants it.
+- **GPU sharing, agreed with the RL session (photoinjector-rl-a5, messages 19:55 to 20:17):** at most one fit of mine at a time on GPU 0 (about 45 GB); the RL session uses up to about 30 GB there (one experiment now; from about 22:40 two training runs until 06:00 to 08:00, a second pair Thursday), needs no window to itself, runs no Bmad tonight. Its Bmad closed-loop evaluation comes Thursday afternoon at the earliest (about 48 one-thread workers for about 4 hours; it is not an injector_campaign process, so my probes' wait rule does not see it; it will message first). I message it before using more than 50 GB on GPU 0.
+- **GPU 1:** the long no-latent training (epoch 719 of 804 at 19:23, 2 min per epoch, so training ends about 22:15 and scoring follows) and, since about 19:40, another user's vLLM job with 61.5 GB. While that job runs GPU 1 has about 20 GB free after the training, not enough for a fit (45 GB). So "both GPUs" is one shared GPU in practice until that job ends.
+- **GPU time is shared by process:** with the RL session's five evaluation processes running, my check got about 6 % of GPU 0 (nvidia-smi pmon). Fits beside two RL training runs will take two to three times their usual 22 min (E300) and 100 min (E331).
