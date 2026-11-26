@@ -144,7 +144,7 @@ Training finished 22:33 on 11-25 (27 h 17 min), scored by 22:38. Drive / witness
 - **The cost is small:** spacing error up 0.4 µm (the margin to the bar is 0.08 µm), x offset up 16 µm, image error against Bmad up 0.008. Bunch length, LPS image and core emittance y are slightly better.
 - **Longer training helped the no-latent model** as it did the latent one: against the 74k-step no-latent run, image error 0.454 → 0.420, spacing 5.1 → 4.9 µm, x size 15 / 14 → 12 / 14 %.
 - **One weaker spot, on the E331 steps only:** the drive bunch's vertical numbers. Drive vertical emittance error 41 % (incumbent 17 %), drive core vertical emittance 53 % (27 %), and the drive vertical size has no rank agreement with Bmad (rank correlation 0.05, incumbent 0.76). Bmad's spread of these numbers over the E331 steps is small, so both models have negative skill there. On the same steps the vertical offsets are better (y offset 9 µm against 16) and the horizontal ones worse (x offset 164 µm against 139). On the held-out rows the two models are level on all of these. Passed on to the fit session.
-- **Fourth item of the bar, the short fit with the real runner:** run by the fit session as the first step of its chain; result below when it is back.
+- **Fourth item of the bar, the short fit with the real runner: passed** (fit session, 22:43). Three iterations of `scripts/run_stageE_fit.py` with `--model cnf_h_long_nolatent_boxcentre` on E300 in tonight's set-up: image loss 1.080 (the incumbent gave 1.042 at the same point), no fitted input outside the training box. Log `results/stageG/logs/fit_smoke_E300_H_long_nolatent_norowcorr.log`. **The bar is met in full; by Ryan's rule of 11-24 this model is the new incumbent.**
 - Numbers: `results/stageG/latent_test/summary.txt`, `results/stageG/latent_test/with2abc_tw512_long_nolatent.json`, `results/stageG/stage1/surrogate/with2abc_tw512_long_nolatent{,_images}.json`.
 
 ### Figures (11-24)
@@ -182,3 +182,8 @@ The fit session changed its runner itself before the run finished (its commit `0
 2. Fit session messaged at 22:42: the three scores, the pass, the bundle, the E331 drive-vertical point, GPU 1 free.
 3. RL session (`photoinjector-rl-a5`) messaged at 22:43: the result, the bundle and checkpoint paths, that the flow has no latent, and that the model is not yet declared the incumbent.
 4. Figures redrawn on GPU 0 (22:43).
+5. Fit session's three-iteration check back at 22:44 (passed); its first full fit with the new model started 22:43. RL session told at 22:45 that the bar is met in full.
+6. Phase-space figures (`scripts/stageG_latent_test_corner.py`, CPU): `latent_vs_none_148k_corner_{drive,witness}.png` (6D corner plot of one typical held-out beam, Bmad against both models) and `latent_vs_none_148k_lps.png` (z-energy of four held-out beams). The two models draw nearly the same beam in every 2D projection; the 6D gain does not show in any one pair of coordinates.
+7. Notebook entry: `lab-notebook/claude/analyses/2026-11-25_surrogate-without-beam-latent.md`.
+
+Open, Ryan's to decide: the conformal card on the new model (bundle for Jessie, and which settings distribution the bars should hold for).
