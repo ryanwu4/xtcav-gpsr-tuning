@@ -123,9 +123,29 @@ Filled in as the runs finish. The full table is `results/stageG/latent_test/summ
 - **Compare with:** the incumbent and its KL-weight-100 fine-tune.
 - Nothing that exists is changed; the incumbent bundle stays as it is until Ryan has seen the result.
 
-### Result
+### Result (11-25 22:38)
 
-Filled in when the run is scored.
+Training finished 22:33 on 11-25 (27 h 17 min), scored by 22:38. Drive / witness; 480 held-out rows, 287 for the beam numbers at XTCAVF, 237 E331 steps for the image error.
+
+| | Incumbent (latent) | No latent, 148k steps | Bar |
+|---|---|---|---|
+| 6D radius from the knobs (3.55 = perfect) | 5.28 / 5.75 | **3.82 / 3.90** | ≤ 4.0, met |
+| Image error against Bmad | 0.412 | 0.420 | ≤ 0.43, met |
+| Spacing error | 4.6 µm | 4.9 µm | ≤ 5.0 µm, met (4.92) |
+| Slice energy spread, simulation over surrogate | 0.81 / 0.76 | 0.83 / 0.74 | |
+| LPS image error | 0.32 / 0.37 | 0.27 / 0.35 | |
+| x offset | 208 µm | 224 µm | |
+| x size | 12 / 14 % | 12 / 14 % | |
+| Bunch length | 7 / 6 % | 5 / 6 % | |
+| Core emittance x | 36 / 32 % | 37 / 34 % | |
+| Core emittance y | 35 / 35 % | 33 / 33 % | |
+
+- **The three numeric scores pass.** The 6D radius is at the level of the KL-weight-100 fine-tune and of `c_b3_ema`; every one of the 480 held-out beams, both bunches, is described better than by the incumbent.
+- **The cost is small:** spacing error up 0.4 µm (the margin to the bar is 0.08 µm), x offset up 16 µm, image error against Bmad up 0.008. Bunch length, LPS image and core emittance y are slightly better.
+- **Longer training helped the no-latent model** as it did the latent one: against the 74k-step no-latent run, image error 0.454 → 0.420, spacing 5.1 → 4.9 µm, x size 15 / 14 → 12 / 14 %.
+- **One weaker spot, on the E331 steps only:** the drive bunch's vertical numbers. Drive vertical emittance error 41 % (incumbent 17 %), drive core vertical emittance 53 % (27 %), and the drive vertical size has no rank agreement with Bmad (rank correlation 0.05, incumbent 0.76). Bmad's spread of these numbers over the E331 steps is small, so both models have negative skill there. On the same steps the vertical offsets are better (y offset 9 µm against 16) and the horizontal ones worse (x offset 164 µm against 139). On the held-out rows the two models are level on all of these. Passed on to the fit session.
+- **Fourth item of the bar, the short fit with the real runner:** run by the fit session as the first step of its chain; result below when it is back.
+- Numbers: `results/stageG/latent_test/summary.txt`, `results/stageG/latent_test/with2abc_tw512_long_nolatent.json`, `results/stageG/stage1/surrogate/with2abc_tw512_long_nolatent{,_images}.json`.
 
 ### Figures (11-24)
 
@@ -133,7 +153,7 @@ Filled in when the run is scored.
 
 - `latent_vs_none_74k_radius.png`: per-beam 6D radius, and the share of simulated particles outside each radius against a perfect flow. With the latent 32 % / 37 % of the particles (drive / witness) lie outside the radius that should hold 95 %; without it 12 % / 15 %; a perfect flow has 5 %.
 - `latent_vs_none_74k_paired.png`: the same beams in both models. 480 of 480 drive beams and 479 of 480 witness beams are better without the latent.
-- To be redrawn for the incumbent against the 148k-step no-latent model when that run is scored.
+- `latent_vs_none_148k_radius.png`, `latent_vs_none_148k_paired.png` (11-25): the same two figures for the incumbent against the 148k-step no-latent model. Particles outside the radius that should hold 95 %: 32 % / 34 % with the latent, 12 % / 15 % without. 480 of 480 beams of each bunch are better without the latent.
 
 ### Handover if the long no-latent run passes (Ryan 11-24 ~20:30)
 
@@ -153,3 +173,12 @@ Steps on a pass:
 3. Message the fit session ("GPSR stage D XTCAV fit"): the new bundle, the code change above, the two reruns, the latest decisions, GPU 0.
 4. Redraw the figures for the incumbent against the new model; notebook entry in `lab-notebook/claude/analyses/` (Ryan 11-24).
 5. (Ryan 11-25) Also message the session working on the RL training run, which builds on whichever surrogate is best ("photoinjector-rl-a5", the only other session on the box as of 11-25): the same result and bundle, and that the model has no latent.
+
+### What was done on the pass (11-25 22:40)
+
+The fit session changed its runner itself before the run finished (its commit `0c55264`: a flow without a latent is accepted, fit model `cnf_h_long_nolatent_boxcentre`), so steps 2 and 3 above changed: no scratch smoke fit; the fit session's chain waits for the bundle and starts with a three-iteration fit with the real runner, which stands for the smoke fit of the bar. The reruns follow Ryan's decisions to that session of 19:36 on 11-25 (no row correction, charge model from the pulses, mover prior 0 ± 1 mm, E300 and E331 each alone from several random starts, a Bmad probe each), which replace the two reruns in the table above.
+
+1. Bundle `models/c_h_long_nolatent_ema` written at 22:42 (checkpoint sha256 `320c808f…`). Exported into a staging folder, checked, then renamed into place: loads with verification, weights identical to the training checkpoint, 35-knob table and `norm.json` identical to `c_h_long_ema`, finite beams at the baseline with a z spacing of 112 µm (incumbent 113 µm). `models/c_h_long_ema` is untouched.
+2. Fit session messaged at 22:42: the three scores, the pass, the bundle, the E331 drive-vertical point, GPU 1 free.
+3. RL session (`photoinjector-rl-a5`) messaged at 22:43: the result, the bundle and checkpoint paths, that the flow has no latent, and that the model is not yet declared the incumbent.
+4. Figures redrawn on GPU 0 (22:43).
