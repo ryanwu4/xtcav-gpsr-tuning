@@ -2048,3 +2048,9 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - **Queue restructured and relaunched 21:15 (scope stageG-nolatent-fits-b):** the first launch (21:06) was stopped while it was still waiting for the bundle, to move the fit options, the GPU rule and the probe step into scripts/stageG_nolatent_lib.sh, shared with the joint chain, and to put a lock around the Bmad tracking so that the two chains never run two campaigns at once. Dry-run again with stubbed fits; the lock checked with two probes started together.
 - **Pre-flight of the joint set-up (running, CPU, 8 threads):** one iteration of the joint fit in the new set-up with the current surrogate, to catch a code-path problem of the joint fit with no row correction and the pulse charge model before the night (neither existed on 11-23).
 - **Register updated** (items 14, 20, 26 and a block for this evening's decisions).
+
+## 11-25 21:46 Pre-flight of the joint set-up passed
+
+- One iteration of the joint fit in tonight's set-up with the current surrogate, on CPU (19 min; not a fit): it runs with no row correction and the pulse charge model (image terms after one iteration E300 1.076, E331 0.549), and the fit file records variant A, row correction off, charge model pulses.
+- scripts/stageG_joint_check_inputs.py on it: 12 common inputs (L0B phase, laser timing, gun field and phase, L0AF phase, laser spot size, truncation radius, MTE, Q19851, Q19871, BC14 and BC20 setpoint offsets), each with the same centre, width and limits in both days' models; 20 per day. E331's drive fraction is centred on 0.692 with limits 0.64 to 0.761, E300's on 0.65 with 0.64 to 0.75.
+- scripts/stageG_extract_session.py on it: E331's half reproduces the joint fit's pulls exactly. Test files removed.
