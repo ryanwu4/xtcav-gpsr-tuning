@@ -2094,3 +2094,27 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - **Follow-up started (my call; fit procedure, no machine-state choice):** scripts/stageG_nolatent_continue.sh (327cd17; scope stageG-nolatent-continue, log results/stageG/logs/nolatent_continue.log) fits each of the four E300 starts on from its own end state for a second fit's time (tags <fit>_cont; no Bmad probes). If the restarts come down to the prior-state fit's loss and state, they had not converged; if they stay, the fit has several minima. GPU 1 only, in its idle time: after the early restarts' chain has ended and while the queue's workers do not want GPU 1. Dry-run with stubs passed (holds while the early chain runs, holds between the joint fit's end and the queue's last fit, skips a fit without a result).
 - **Figures for the notebook entry (scripts/stageG_fit_states_figure.py, 327cd17):** per input where each start ends (results/stageG/figures/starts_E300_inputs.png) and image loss against the distance from the best fit (starts_E300_loss.png); three colours checked for colour-blind separation, mark shape repeats the group.
 - The E331 current-surrogate probe: tracked (237 of 237, 1.37 h, ended 00:05), scoring since 00:05 beside the E300 probe's tracking.
+
+## 11-26 01:06 Bmad: the new surrogate's E300 fit holds; E331 without the row correction is unchanged in Bmad; E300 restart 3
+
+- **E300 from the prior state with the new surrogate, in Bmad (probe s2e_efb_probe_E300_nolatent_norowcorr_prior, 48 rows, 48 tracked, 0.60 h; scripts/stageG_probe_compare.py --common, medians).** Second column of numbers: the current surrogate's fit from the same start; third: its fit from the earlier state.
+
+  | | new surrogate | current, same start | current, earlier state |
+  |---|---|---|---|
+  | image loss of the fit | 0.458 | 0.477 | 0.473 |
+  | streaked: Bmad - measured | 0.555 | 0.562 | 0.547 |
+  | streaked: surrogate - measured | 0.540 | 0.577 | 0.570 |
+  | streaked: surrogate - Bmad | 0.192 | 0.236 | 0.232 |
+  | TCAV off: Bmad - measured | 0.500 | 0.458 | 0.475 |
+  | TCAV off: surrogate - measured | 0.414 | 0.417 | 0.452 |
+  | x-centre curves, Bmad - measured, um | 52 | 48 | 56 |
+  | Bmad's separation over the measured one | 1.00 | 0.97 | 0.99 |
+
+  - Paired against the current surrogate's fit from the same start: Bmad - measured -0.004 [-0.006, +0.001]. The same in Bmad.
+  - The new surrogate is closer to Bmad at its own fitted state (0.19 against 0.23 to 0.24), and its own distance to the measured images is now below Bmad's (0.540 against 0.555), where the current surrogate's was above (0.577 against 0.562).
+  - Per run, Bmad - measured: 15668 0.559, 15671 0.646, 15673 0.551 (current, same start: 0.583, 0.645, 0.537).
+  - TCAV-off images (scripts/stageG_gap_norowcorr.py, stageG_gap_off.py): Bmad 0.500 from the measured ones, a little worse than the current surrogate's fits (0.458, 0.475); Bmad's bend 150 um rms against 125 measured, shear -162 against -88 (current fits -110, -128).
+- **E300 random restart 3 (18.8 min): image loss 0.5308.** Four starts now: 0.458 (prior state), 0.508, 0.525, 0.531. Spread per input 0.36 prior widths rms; the same 15 inputs as at 00:30 deviate by at least 0.5 widths and by more than twice their spread. The four states are 0.42 to 0.60 apart. Figures redrawn (results/stageG/figures/starts_E300_inputs.png, starts_E300_loss.png).
+- **E331 without the row correction, current surrogate, in Bmad (probe s2e_efb_probe_E331_norowcorr, 237 rows, all tracked, 1.37 h; scoring took 50 min beside four other processes on GPU 0).** Against the corrected-charge refit's probe (s2e_efb_probe_E331_pulses, with the row correction on 16021 / 16022): Bmad - measured 0.694 (0.696), surrogate - measured 0.583 (0.590), surrogate - Bmad 0.421 (0.395), separation ratio 1.01 (1.02); paired -0.012 [-0.012, -0.010]. Per run the ten runs that never had the correction improve by 0.00 to 0.05; 16021 0.674 (0.681); 16022 0.628 (0.568), the one run that gets worse, and one of the two whose measured targets changed.
+  - Bend on the 38 rows with a measured TCAV-off image (stageG_gap_off.py, means over rows): measured 120 um rms, Bmad 248, surrogate 127; the x-centre curves differ by 223 um between Bmad and measured (214 with the row correction, on 19 rows) and by 141 between surrogate and measured (151). So dropping the row correction did not bring Bmad's bend to the measured one at E331: the surrogate has half of Bmad's bend at the same state, and the fit sees the surrogate.
+- GPU time: with two scorers, the E331 fit and the RL session's two runs on GPU 0, the E331 prior-state fit is slower than planned (started 23:50).
