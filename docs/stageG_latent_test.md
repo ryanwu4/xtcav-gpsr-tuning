@@ -186,4 +186,30 @@ The fit session changed its runner itself before the run finished (its commit `0
 6. Phase-space figures (`scripts/stageG_latent_test_corner.py`, CPU): `latent_vs_none_148k_corner_{drive,witness}.png` (6D corner plot of one typical held-out beam, Bmad against both models) and `latent_vs_none_148k_lps.png` (z-energy of four held-out beams). The two models draw nearly the same beam in every 2D projection; the 6D gain does not show in any one pair of coordinates.
 7. Notebook entry: `lab-notebook/claude/analyses/2026-11-25_surrogate-without-beam-latent.md`.
 
-Open, Ryan's to decide: the conformal card on the new model (bundle for Jessie, and which settings distribution the bars should hold for).
+### Conformal card on the new model (Ryan 11-26)
+
+Ryan: "lets run the conformal card on this model, using the prediction set generated for the previous incumbent eval. include this in the notebook entry". Read as: the calibration set `energyfb_uniform_2026-11-16` (985 settings, uniform over the 35-input box), on which the incumbent's card of 11-22 was made.
+
+- **Run:** Jessie's card code unchanged (`facet2-conformal`, `python -m facet2_conformal.report_card run`), through `scripts/stageG_latent_test_card.py`, which gives a flow without a latent a stand-in for `latent_prior_params` (the card's 6D section asks every flow for it). Same table (`twobunch-s2e-rl/processed/cal_energyfb_uniform_2026-11-16_mfff_P4096_2026-11-17.h5`), same options (`--device cuda --batch 16 --threads 16`, defaults otherwise), GPU 0, 13 min. Log `results/stageG/logs/latent_test_card.log`.
+- **Cards:** `results/stageG/latent_test/card/c_h_long_nolatent_ema/` (new) and `card/c_h_long_ema/` (the incumbent's card of 11-22, copied from the session scratchpad so that it is kept). Side by side: `card/compare.txt`; figures `figures/card_bars.png`, `card_region.png` (`scripts/stageG_latent_test_card_figure.py`).
+
+| On the calibration set (drive / witness) | Incumbent (latent) | New (no latent) |
+|---|---|---|
+| 6D region radius, 90 % of settings (perfect 3.58) | 8.01 / 8.82 | 5.25 / 5.66 |
+| Median 6D radius | 6.17 / 6.61 | 4.30 / 4.49 |
+| Region volume over a moment ellipsoid's | 3.66 / 32.2 | 0.23 / 0.55 |
+| 6D radius per fifth of the phase, drive (L2) | 9.5, 8.5, 7.3, 7.0, 7.1 | 5.8, 5.3, 5.0, 5.0, 5.2 |
+| 6D radius per fifth of the phase, witness (L1) | 7.7, 7.8, 8.6, 9.2, 10.2 | 5.4, 5.1, 5.7, 5.6, 6.8 |
+| 6D coverage in the worst fifth, one calibration | 72 % / 77 % | 81 % / 79 % |
+| Bunch spacing bar | ± 12.9 µm | ± 13.8 µm |
+| Emittance x bar | ×/ 1.54 / 1.59 | ×/ 1.55 / 1.55 |
+| Emittance y bar | ×/ 1.72 / 1.73 | ×/ 1.75 / 1.68 |
+| Slice peak current bar | ×/ 3.66 / 2.99 | ×/ 3.77 / 3.18 |
+| LPS image 32 × 32, median share of charge in the wrong pixel | 0.42 / 0.47 | 0.39 / 0.44 |
+
+- **The 6D gain holds on the independent set:** 979 of 985 drive beams and 967 of 970 witness beams are better without the latent; the region is now smaller than the moment ellipsoid. `c_b3_ema` on its own narrower set (Jessie's card): 4.45 / 4.69, 0.19 / 0.49.
+- **The beam-property bars are unchanged within a few percent**; spacing and the witness slice peak current slightly wider, the witness emittances slightly tighter.
+- **Still uneven over the phase:** worst fifths are the low-L2 end for the drive and the high-L1 end for the witness. The new card's worst case is the drive dispersion x in the top L2 fifth (71 % covered with one calibration; 74 % for the incumbent).
+- Added to the notebook entry as its §5.
+
+Open, Ryan's to decide: which settings distribution the conformal bars should hold for (the whole box, as now, or the operating region), and passing the model and card to Jessie.
