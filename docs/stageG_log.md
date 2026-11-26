@@ -2172,3 +2172,21 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - **E331 restart 1 in Bmad (probe s2e_efb_probe_E331_nolatent_norowcorr_r1, 237 rows, all tracked, 1.41 h), against the current surrogate's fit without the row correction (s2e_efb_probe_E331_norowcorr):** Bmad - measured 0.712 (0.694), paired +0.033 [+0.022, +0.043], so slightly worse in Bmad; surrogate - measured 0.658 (0.583); surrogate - Bmad 0.339 (0.421), so the new surrogate is closer to Bmad at its fitted state, as on E300; separation ratio 0.99 (1.01). Per run worse on eleven of twelve, most on 16029 (0.902 against 0.717), 16028 (0.628 against 0.540) and 16030 (0.880 against 0.795); better on 16027 (0.669 against 0.704). The surrogate session's caveat applies: on the E331 steps the new surrogate is worse on the drive bunch's vertical numbers. The TCAV-off bend numbers follow (stageG_gap_off.py is running).
 - **The joint fit started on GPU 1 at 05:53** (the early restarts' chain ended at 05:45; GPU 1 clear). Code-path check, three iterations: image loss 0.5439 (E300 1.1280, E331 0.4331); every common input has the same centre, width and limits in both days' models (12 common). Expected end near 08:00.
 - Bmad probes: the tracker took E331 restart 2 (tracking since 05:21) before the prior-state fit, which ended while its loop was past it; order now restart 2, restart 3, prior state, with the joint fit's two halves in between when they are ready.
+
+## 11-26 06:32 E331 without the row correction: the tilt of x over energy has the wrong sign at three of the four new-surrogate starts
+
+- **E331 restart 1 in Bmad, TCAV-off images (scripts/stageG_gap_off.py on the probe; 38 rows of 16021 / 16022 with a measured TCAV-off image, means over rows, screen um).** Bend (x centre over the energy rows, rms): measured 120, Bmad 157, surrogate 141; at the current surrogate's fit it was Bmad 248, surrogate 127. Tilt (straight-line change of the x centre across the beam): measured -219, Bmad +69, surrogate +275; at the current surrogate's fit Bmad -559, surrogate -261. x-centre curves: Bmad - measured 212 (223), surrogate - measured 209 (141), Bmad - surrogate 111 (159). Per run: 16021 measured -208, Bmad -79, surrogate +111; 16022 measured -230, Bmad +218, surrogate +439. So Bmad no longer bends twice as much as the measured beam, but at this state both models tilt the other way from the measured beam, most on 16022.
+- **The surrogate's tilt at each of the four E331 starts (scripts/stageG_gap_off_fit.py on the fit: its own fitted rows with a measured TCAV-off image, 54 rows; tilt per run, screen um; measured: 16021 -314, 16022 -359, 16035 -38; the measures differ a little from the probe's because the rows are the fit's):**
+
+  | start | image loss | 16021 | 16022 | 16035 (TCAV-off run) | mean over the rows (measured -173) | curves differ, um (16021 / 16022 / 16035) | S1ER x mover, um |
+  |---|---|---|---|---|---|---|---|
+  | prior state | 0.2627 | +294 | +504 | +110 | +319 | 213 / 276 / 141 | +114 |
+  | restart 1 | 0.2610 | +99 | +431 | -24 | +192 | 176 / 263 / 123 | +205 |
+  | restart 2 | 0.2520 | -420 | -1 | +189 | -84 | 179 / 156 / 103 | -574 |
+  | restart 3 | 0.2602 | +37 | +292 | +200 | +182 | 139 / 203 / 137 | +73 |
+  | current surrogate's fit | 0.2392 | | | | -191 | | -167 |
+
+  - Three of the four starts tilt the wrong way on 16021 and 16022; restart 2, the start with the lowest image loss, has the right sign on 16021 and no tilt on 16022. The current surrogate's fit (four inputs at a limit) had the measured tilt (-191 against -173).
+  - So the fits without the row correction do not pin down the tilt of x over energy at E331: its sign differs between starts whose image loss differs by 0.01. The two states with a negative tilt are the two with a negative S1ER x mover (an observation on five states, not a test).
+  - The Bmad check of restart 2 (tracking since 05:21) will show whether the right-signed start is also better in Bmad.
+- GPU 0: these read-only evaluations ran beside the E300 restart 1 continuation fit and slowed it (76 min so far, 55 expected).
