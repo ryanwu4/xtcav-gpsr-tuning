@@ -2607,3 +2607,8 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - With converged fits only, the robust lists shrink: E300 keeps drive fraction and drive pulse length (the 240-iteration joint fit takes S2EL strength to +1.13 and S1ER strength to -0.01); E331 loses the drive pulse length and gains the BC20 offset, S2EL strength and gun field. The restricted refits used the lists of 11-26 18:04; the entry says so.
 - Pending in the entry: the E331 principal-directions fit, the Bmad score of the 240-iteration joint fit's E331 half, the joint fits from random starts 1 and 2, the joint principal-directions fit.
 - An Opus reviewer is checking the updated parts against this log and the result files.
+
+## 11-27 07:49 Ryan: the E300 reference is the principal-directions state
+
+- Ryan 11-27 (after 07:44): "go with the principal-directions state for E300". **E300 reference state: E300_H_long_nolatent_norowcorr_prior_cont_dir05** (7 directions at the 5 % cut at the 240-iteration prior-start fit; image loss 0.4707, Bmad 0.569; no input beyond 0.5 prior widths). With the E331 reference agreed on 11-26 (random start 2 after 240 iterations, E331_H_long_nolatent_norowcorr_r2_cont, Bmad 0.658), both days have one reference state each; this replaces 11-25's "both E300 states stand as references".
+- Recorded in the fit-assumptions register (new paragraph "Added 11-27", and under the reference-state item) and in the notebook entry's Verdict, Next and log bullets.
