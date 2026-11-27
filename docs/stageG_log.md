@@ -2658,3 +2658,11 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 
 - Three-iteration check (09:09 to 09:14): image loss 0.3302 (E300 0.5482, E331 0.2888), from 0.3657 at the projected start. Its joint input pulls (assembled from the result file in the directions' coordinate order; the same assembly gives the reference joint fit's 5.58 and 5.32 outside, as the directions script printed) end 0.114 widths outside the 14 directions after three iterations at weight 30; to be checked at the end of the fit (the single-day restricted fits ended 0.000 outside).
 - **E300+E331_H_long_nolatent_norowcorr_common12_iters240_dir05 started at 09:14 on GPU 1** (one schedule of 240, about 4.5 h).
+
+## 11-27 10:12 E331 principal-directions fit in Bmad: 0.710, behind the robust-only fit; on E331 the principal directions miss the injector inputs Bmad also needs
+
+- **Bmad probe of the E331 directions fit (237 rows, tracked 08:31 to 09:54, scored 10:11): Bmad to measured 0.710.** Against the E331 reference +0.053 [+0.049, +0.057]; against no machine input -0.036 [-0.046, -0.029]; against the robust-only fit +0.010 [+0.002, +0.022]. Surrogate to measured 0.639, surrogate to Bmad 0.352.
+  - **E331 in Bmad: no machine input 0.748; principal directions 0.710 (39 % of the gain paired, 42 % by the medians); robust inputs only 0.695 (55 %, 59 %); full fit 0.658.** The same order as in the surrogate (65 % against 71 %).
+  - By streak sign, +90 / -90 runs: 0.779 / 0.647 (robust only 0.781 / 0.634, full 0.725 / 0.596, none 0.833 / 0.713). The directions fit's advantage on the +90 runs in the surrogate (0.699 against 0.716) does not show in Bmad; on the -90 runs it is behind, as in the surrogate.
+  - So on E331, unlike E300, the fit held to the strongest image directions is not the better restricted fit, in either measure: it leaves the solenoid, delay and L0B phase at their centres, which every full fit moves and which the robust-only fit shows the -90 runs need.
+- The joint fit from random start 1: its E300 half's probe is tracking since 09:54.
