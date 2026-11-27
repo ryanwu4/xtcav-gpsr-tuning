@@ -2672,3 +2672,9 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - **Bmad probe (48 rows, tracked 09:54 to 10:26, scored 10:30): Bmad to measured 0.584.** The first start's joint E300 half 0.576 (random start 1 is +0.006 [+0.005, +0.008] from it), the E300 reference (principal directions) 0.569, the full single-day fit 0.548 (+0.027 [+0.020, +0.031]). Per run 0.565 / 0.630 / 0.584. Surrogate to Bmad 0.201.
   - Its gun field, gun phase and L0B phase are nearer the single-day E300 values (-1.48, -1.21, +1.36 widths) than the first start's (-0.74, -0.29, +0.47), and Bmad does not prefer it for that; the surrogate's order (0.4607 against 0.4580, single-day evaluation) is Bmad's.
 - Its E331 half is tracking since 10:30.
+
+## 11-27 12:11 E331 half of the joint fit from random start 1 in Bmad: 0.720; the first start's joint fit is the better joint state on both days
+
+- **Bmad probe (237 rows, tracked 10:30 to 11:52, scored 12:09): Bmad to measured 0.720.** The first start's joint E331 half 0.698 (random start 1 is +0.017 [+0.012, +0.019] from it); the E331 reference 0.658 (+0.051 [+0.047, +0.056]). Surrogate to Bmad 0.359.
+- So of the two joint starts, the first is better on both days in both measures: surrogate (single-day evaluation) E300 0.4580 / 0.4607, E331 0.2418 / 0.2450; Bmad E300 0.576 / 0.584, E331 0.698 / 0.720. The one with the gun inputs and L0B phase nearer the single-day E300 values is the worse one. The joint directions fit's reference (the first start's fit) is confirmed by Bmad.
+- The GPU 1 chain of 11-26 19:43 has ended (all its fits and probes done). Running: the joint fit from random start 2 on GPU 0 (since 08:13), the restricted joint fit on GPU 1 (since 09:14).
