@@ -9,6 +9,8 @@ that end at a higher image loss are further from the best fit. The numbers are s
                       the grey bar spans the fits of the first --range-groups groups (default 2)
    <out>_loss.png     image loss of every fit against the distance of its state from the best fit of the first group
 At most three groups (three colours that stay apart for colour-blind readers; the mark shape repeats the group).
+--rescale GROUP INPUT FACTOR shows one group's pull of an input in the other groups' prior width (the joint fit holds
+E331's launch quads at E300's ten times narrower width).
 Reads fit result files only.
 """
 import argparse
@@ -72,9 +74,15 @@ def main():
     ap.add_argument("--title", default="")
     ap.add_argument("--session", default=None)
     ap.add_argument("--range-groups", type=int, default=2)
+    ap.add_argument("--rescale", nargs=3, action="append", default=[], metavar=("GROUP", "INPUT", "FACTOR"),
+                    help="multiply the pull of INPUT (the fit file's key) in group GROUP (1, 2, ...) by FACTOR: for a fit whose "
+                         "prior width of that input differs from the other groups' (FACTOR = its width / theirs)")
     a = ap.parse_args()
     assert len(a.group) <= 3, "at most three groups"
     G = [(g[0], [load(p, a.session) for p in g[1:]]) for g in a.group]
+    for g, key, fac in a.rescale:
+        for pulls, _ in G[int(g) - 1][1]:
+            pulls[plain(key)] *= float(fac)
     names = [n for n in ORDER if n in G[0][1][0][0]] + sorted(n for n in G[0][1][0][0] if n not in ORDER)
     y = {n: i for i, n in enumerate(names[::-1])}
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK, "axes.labelcolor": INK2})

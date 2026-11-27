@@ -68,10 +68,10 @@ def save(fig, name):
 def loss_vs_bmad():
     S = {"E300": [("prior start, 120 iterations", "prior", "prior", BLUE, "o"), ("random start 1, 120", "r1", "r1", ORANGE, "D"),
                   ("random start 2, 120", "r2", "r2", ORANGE, "D"), ("random start 3, 120", "r3", "r3", ORANGE, "D"),
-                  ("older-state start", "from_old", "from_old", GREEN, "s")],
+                  ("older-state start", "from_old", "from_old", BLUE, "o")],
          "E331": [("prior start, 120 iterations", "prior", "prior", BLUE, "o"), ("prior start, 240", "prior_cont", "prior_cont", BLUE, "o"),
                   ("random start 1, 120", "r1", "r1", ORANGE, "D"), ("random start 2, 120", "r2", "r2", ORANGE, "D"),
-                  ("random start 3, 120", "r3", "r3", ORANGE, "D"), ("older-state start", "from_old", "from_old", GREEN, "s")]}
+                  ("random start 3, 120", "r3", "r3", ORANGE, "D"), ("older-state start", "from_old", "from_old", BLUE, "o")]}
     OLD = {"E300": "s2e_efb_probe_E300_norowcorr", "E331": "s2e_efb_probe_E331_norowcorr"}
     fig, axs = plt.subplots(1, 2, figsize=(10.4, 4.3), facecolor=SURFACE)
     for ax, ses in zip(axs, ("E300", "E331")):
@@ -83,15 +83,16 @@ def loss_vs_bmad():
                 continue
             pts.append((lab, fit(ses + N + ft)[1]["per_session_img"][ses], float(np.median([r["tv_bmad_fit"] for r in rows])), c, mk))
         rows = probe(f"s2e_efb_probe_{ses}_nolatent_joint_common12")
-        pts.append(("joint fit, 12 inputs shared", fit(JOINT)[1]["per_session_img"][ses], float(np.median([r["tv_bmad_fit"] for r in rows])), INK, "^"))
+        pts.append(("joint fit, 12 inputs shared", fit(JOINT)[1]["per_session_img"][ses], float(np.median([r["tv_bmad_fit"] for r in rows])), GREEN, "s"))
         for lab, x, y, c, mk in pts:
             ax.scatter([x], [y], s=62, color=c, marker=mk, edgecolor=SURFACE, linewidth=1.2, zorder=3)
-            ax.annotate(lab, (x, y), xytext=(7, -12) if lab.startswith("joint") and ses == "E331" else (7, 4), textcoords="offset points", fontsize=8, color=INK)
+            off, ha = ((-7, 6), "right") if ses == "E331" and lab == "prior start, 240" else ((7, 6), "left") if lab.startswith("joint") else ((7, 4), "left")
+            ax.annotate(lab, (x, y), xytext=off, textcoords="offset points", ha=ha, fontsize=8, color=INK)
         old = float(np.median([r["tv_bmad_fit"] for r in probe(OLD[ses])]))
         ax.axhline(old, color=INK2, lw=1.0, ls=(0, (4, 3)), zorder=1)
         xs = [p[1] for p in pts]
-        ax.set_xlim(min(xs) - 0.15 * (max(xs) - min(xs)), max(xs) + 0.55 * (max(xs) - min(xs)))
-        ax.annotate("fit with the older surrogate, in Bmad", (ax.get_xlim()[1], old), xytext=(-4, 4), textcoords="offset points", ha="right", fontsize=8, color=INK2)
+        ax.set_xlim(min(xs) - (0.62 if ses == "E331" else 0.15) * (max(xs) - min(xs)), max(xs) + 0.55 * (max(xs) - min(xs)))
+        ax.annotate("fit with the older surrogate, in Bmad", (ax.get_xlim()[1], old), xytext=(-4, -11 if ses == "E331" else 4), textcoords="offset points", ha="right", fontsize=8, color=INK2)
         ax.set_xlabel("surrogate's image loss at the end of the fit", fontsize=9)
         ax.set_ylabel("Bmad at the fitted state: image distance to the measurement", fontsize=9)
         ax.set_title(f"{ses}", fontsize=11, loc="left", color=INK)
@@ -140,7 +141,7 @@ def sign():
     sel = json.loads((REPO / "results/stageE/step_selection.json").read_text())
     sg = {ds[5:]: r["sign"] for ds, r in sel.items()}
     ST = [("older\nsurrogate", "E331_H_long_limits_psdl1_gain088_pulses_norowcorr", "s2e_efb_probe_E331_norowcorr"),
-          ("prior\nstart", "E331" + N + "prior_cont", PN.format("E331", "prior_cont")),
+          ("prior start\n240 it.", "E331" + N + "prior_cont", PN.format("E331", "prior_cont")),
           ("older-state\nstart", "E331" + N + "from_old", PN.format("E331", "from_old")),
           ("random\nstart 1", "E331" + N + "r1", PN.format("E331", "r1")), ("random\nstart 2", "E331" + N + "r2", PN.format("E331", "r2")),
           ("random\nstart 3", "E331" + N + "r3", PN.format("E331", "r3")), ("joint\nfit", JOINT, "s2e_efb_probe_E331_nolatent_joint_common12")]
@@ -200,7 +201,7 @@ def tilt_scan():
     a.annotate("BC14 bunch-length peak", (0, -1080), xytext=(-5, 0), textcoords="offset points", ha="right", fontsize=8, color=INK2)
     a.set_xlabel("L2 scan, distance from the BC14 bunch-length peak (deg)", fontsize=9)
     a.set_ylabel("tilt of x over the beam's energy extent (µm on the screen)", fontsize=9)
-    a.set_title("E331 (random start 2's state): the measured tilt changes by 1.7 mm along the scan; neither model follows it", fontsize=10.5, loc="left", color=INK)
+    a.set_title("E331 (random start 2's state): the measured tilt changes by 1.8 mm along the scan; neither model follows it", fontsize=10.5, loc="left", color=INK)
     a.legend(frameon=False, fontsize=8.5, loc="upper left", ncol=2)
     a.set_ylim(-1180, 1300)
     rows = json.loads((GAP / "off_s2e_efb_probe_E300_nolatent_joint_common12.json").read_text())["rows"]
@@ -248,7 +249,7 @@ def off_measured():
     piv = fit("E331" + N + "r2")[1]["per_run"]["E331/16035"]["pivot_scan_deg"]
     steps = [0, 8, 14, 24, 36, 48, 60]
     ims = [z["off_images"][i][::-1].astype(float) for i in steps]
-    bx = box(ims)
+    bx = box(ims, pad=22)
     fig, axs = plt.subplots(1, len(steps), figsize=(1.75 * len(steps), 3.2), facecolor=SURFACE)
     for ax, i, im in zip(axs, steps, ims):
         show(ax, im, bx)
@@ -282,7 +283,7 @@ def off_models():
                 a.set_ylabel(lab, fontsize=9, color=INK)
             a.set_xlabel(pm(f"tilt {rows[i][key + '_shear']:+.0f} µm"), fontsize=8.5, color=INK)
         axs[0, j].set_title(pm(f"{rows[i]['scan_deg'] - piv:+.1f}° from the BC14 peak"), fontsize=9, color=INK)
-    fig.suptitle("E331, streak cavity off, steps of run 16021 at random start 2's state (white: x centre per energy row)", fontsize=10.5, x=0.01, ha="left", color=INK)
+    fig.suptitle("E331, streak cavity off, steps of run 16021 at random start 2's state (energy increases upward; white: x centre per energy row)", fontsize=10.5, x=0.01, ha="left", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     save(fig, "off_models")
 
@@ -296,7 +297,7 @@ def gallery():
     pr = fit("E331" + N + "r2")[1]["per_run"]
     order = sorted(range(len(rows)), key=lambda k: (rows[k]["run"], -(rows[k]["scan_deg"] - pr[f"E331/{rows[k]['run']}"]["pivot_scan_deg"])))
     ims = {k: [z[k][i] / z[k][i].sum() for i in order] for k in ("real", "cnf", "bmad")}
-    bx = box([im for k in ims for im in ims[k]], pad=6)
+    bx = box([im for k in ims for im in ims[k]], pad=16)
     fig, axs = plt.subplots(3, len(order), figsize=(1.55 * len(order), 5.6), facecolor=SURFACE)
     for j, i in enumerate(order):
         r = rows[i]
