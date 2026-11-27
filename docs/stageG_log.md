@@ -2653,3 +2653,8 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - The model rebuild reproduces the fit: image loss as fitted 0.2757 (E300 0.4699, E331 0.2388), the fit file's numbers. Projected onto the 14 directions: 0.3657 (E300 0.6242, E331 0.3167); joint pulls of norm 5.58, 1.68 after the projection.
   - **The 12 common inputs are practically outside the directions:** their freedom inside them (the norm of their row of the direction matrix, 1 = fully free) is 0.01 to 0.04, the BC20 offset 0.15; leverage 0.001 to 0.004 (BC20 0.029). Also outside: both days' solenoid (0.03, 0.01), E331's delay (0.09); E300's delay 0.36. So the restricted joint fit holds the gun, L0, laser and launch-quad inputs at their centres and is close to the two single-day directions fits side by side; what it adds is whether the shared final state costs anything.
 - The chain's three-iteration check of the restricted joint fit runs now, then the fit (240 iterations, about 4.5 h).
+
+## 11-27 09:15 Restricted joint fit checked and started
+
+- Three-iteration check (09:09 to 09:14): image loss 0.3302 (E300 0.5482, E331 0.2888), from 0.3657 at the projected start. Its joint input pulls (assembled from the result file in the directions' coordinate order; the same assembly gives the reference joint fit's 5.58 and 5.32 outside, as the directions script printed) end 0.114 widths outside the 14 directions after three iterations at weight 30; to be checked at the end of the fit (the single-day restricted fits ended 0.000 outside).
+- **E300+E331_H_long_nolatent_norowcorr_common12_iters240_dir05 started at 09:14 on GPU 1** (one schedule of 240, about 4.5 h).
