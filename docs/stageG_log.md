@@ -2414,3 +2414,12 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - **This changes the reading of the evaluation of 18:04.** There, putting every machine input back at its centre gave 0.89 to 0.91, because the phases stayed where the full fit had put them. Refitted, the same machine state reaches 0.494. Most of what the machine inputs do in the E300 fit can be done by 1.8 deg of L1 phase and 10 % of streak instead: the fit cannot tell those apart well from the images.
   - Not known yet: whether Bmad scores this state worse than the full fits (0.548 to 0.555); its probe is queued behind the fits.
 - The robust-only E300 fit started at 18:35.
+
+## 11-26 18:39 E331 restart 2 after its second schedule: 0.2391, the lowest E331 image loss, no input at a limit; its Bmad probe is tracking
+
+- **E331_H_long_nolatent_norowcorr_r2_cont (16:51 to 18:36 on GPU 1, 104.0 min): image loss 0.2391** (0.2520 after the first schedule). The other converged E331 fits: 0.2404 (from the current surrogate's state, three inputs at a limit), 0.2416 (prior state, two schedules), 0.2495 (the joint state evaluated as a single-day fit).
+  - No input at a limit: largest delay between the pulses -1.75, drive pulse length -1.64, BC20 offset +1.49, drive fraction -1.19 (0.651); streak -9.6 %. It moved 0.40 widths in the second schedule and is 0.46 from the prior-state fit, 0.64 from the fit from the current surrogate's state, 0.44 from the joint state.
+  - **Three converged single-day E331 fits now reach 0.239 to 0.242 at states 0.46 to 0.68 widths apart.** Among the inputs I listed as robust at 18:04 the solenoid is the one that loosens: -0.56 here against -1.27 and -2.00 (same sign, a wide range). The rest hold: S1EL strength -0.91 (-1.78, -1.99), drive pulse length -1.64 (-1.01, -2.00), delay -1.75 (-1.60, -1.86), drive fraction -1.19 (-1.25, -1.48), L0B phase +0.91 (+0.69, +0.21), S2ER mover y +0.84 mm (+0.88, +0.83), spot size +0.42 (+0.93, +0.30).
+  - Per run it is lower than the prior-state fit on 9 of 13. By streak sign, mean fit score +90 / -90: 0.640 / 0.540.
+  - TCAV-off rows (surrogate, 54 rows): tilt, mean over the rows, -90 against measured -173; on run 16035's own rows +11 um/deg against the measured +181. As every other state.
+- Its Bmad probe (s2e_efb_probe_E331_nolatent_norowcorr_r2_cont; scope stageG-nolatent-probe-r2cont) is tracking since 18:37 beside the RL session's Bmad gate; score about 20:30. Restart 1's second schedule started at 18:36 on GPU 1.
