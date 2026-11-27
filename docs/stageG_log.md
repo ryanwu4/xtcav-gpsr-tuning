@@ -2428,3 +2428,12 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 
 - Ryan 11-26 (after 18:39): "After your current fits finish, write these up in the notebook entry as well". "These" = the answers to his questions of this evening: which fitted inputs are robust, what each group of inputs carries at a fitted state, the restricted refits (no machine input free; only the robust inputs free) with their Bmad scores, and the E331 restarts after their second schedules.
 - Plan: add them as new sections of lab-notebook/claude/analyses/2026-11-26_state-fits-several-starts-joint-fit.md (same style, figures for each point, reviewer pass), and revise its Result and Verdict where these results change them (the E300 machine inputs buy 0.043 once the phases are refitted). Running fits end about 02:15 (E331 robust-only), their Bmad probes about 06:30; the write-up follows the last score.
+
+## 11-26 19:18 E300 with only the five robust inputs free: 0.4748, 45 % of what all 32 machine inputs buy
+
+- **E300_H_long_nolatent_norowcorr_robustonly_iters240 (18:35 to 19:17 on GPU 0, 42.0 min): image loss 0.4748.** The ladder for E300, each a fit of 240 iterations from the prior state: no machine input free 0.4937; the five robust inputs free 0.4748; all 32 free 0.4514. The robust five recover 0.019 of the 0.042 (45 %); the other 27 inputs add 0.023.
+  - The robust inputs come out where the full fits put them: S2EL strength +1.36 (full fits +1.5 to +1.9), drive fraction +1.05 (0.70; +0.5 to +1.1), drive pulse length -1.36 (-0.6 to -1.5), S1ER strength -1.00 (-0.4 to -1.6), charge +0.20 (+0.1 to +1.0). So their values do not depend on the other 27 being free.
+  - Per run, fit score, no machine input / robust only / full (prior state, two schedules): 15668 0.572 / 0.543 / 0.525, 15671 0.594 / 0.531 / 0.559, 15673 0.609 / 0.602 / 0.556. The robust inputs fix 15671 and half of 15668; 15673 needs the others.
+  - The phases sit between the two other fits: L1 of the runs -19.91 / -21.72 / -16.92 (0.9 to 1.0 deg above the full fits; the no-machine fit 1.8 to 1.9 above), L2 offset of the day -0.88 deg, streak +8.0 %.
+- Bmad probes of the two E300 restricted fits queued now (scripts/stageG_nolatent_probe_one.sh in scope stageG-nolatent-probe-e300restricted, behind the tracking of E331 restart 2's continued state), so that their scores do not wait for E331's restricted fits; the restricted chain finds them scored later and skips them.
+- E331's fit with no machine input free started at 19:17 on GPU 0 (about 3.5 h).
