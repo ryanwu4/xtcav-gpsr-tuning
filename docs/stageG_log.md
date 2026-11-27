@@ -2666,3 +2666,9 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - By streak sign, +90 / -90 runs: 0.779 / 0.647 (robust only 0.781 / 0.634, full 0.725 / 0.596, none 0.833 / 0.713). The directions fit's advantage on the +90 runs in the surrogate (0.699 against 0.716) does not show in Bmad; on the -90 runs it is behind, as in the surrogate.
   - So on E331, unlike E300, the fit held to the strongest image directions is not the better restricted fit, in either measure: it leaves the solenoid, delay and L0B phase at their centres, which every full fit moves and which the robust-only fit shows the -90 runs need.
 - The joint fit from random start 1: its E300 half's probe is tracking since 09:54.
+
+## 11-27 10:31 E300 half of the joint fit from random start 1 in Bmad: 0.584, behind the first start's joint state as in the surrogate
+
+- **Bmad probe (48 rows, tracked 09:54 to 10:26, scored 10:30): Bmad to measured 0.584.** The first start's joint E300 half 0.576 (random start 1 is +0.006 [+0.005, +0.008] from it), the E300 reference (principal directions) 0.569, the full single-day fit 0.548 (+0.027 [+0.020, +0.031]). Per run 0.565 / 0.630 / 0.584. Surrogate to Bmad 0.201.
+  - Its gun field, gun phase and L0B phase are nearer the single-day E300 values (-1.48, -1.21, +1.36 widths) than the first start's (-0.74, -0.29, +0.47), and Bmad does not prefer it for that; the surrogate's order (0.4607 against 0.4580, single-day evaluation) is Bmad's.
+- Its E331 half is tracking since 10:30.
