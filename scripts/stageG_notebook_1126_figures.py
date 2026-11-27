@@ -83,7 +83,8 @@ def loss_vs_bmad():
                 continue
             pts.append((lab, fit(ses + N + ft)[1]["per_session_img"][ses], float(np.median([r["tv_bmad_fit"] for r in rows])), c, mk))
         rows = probe(f"s2e_efb_probe_{ses}_nolatent_joint_common12")
-        pts.append(("joint fit, 12 inputs shared", fit(JOINT)[1]["per_session_img"][ses], float(np.median([r["tv_bmad_fit"] for r in rows])), GREEN, "s"))
+        jl = json.loads((REPO / "results/stageG/parts" / f"{ses}_from_{JOINT}.json").read_text())["all"]   # the joint state evaluated as a single-day fit is (stageG_state_parts.py)
+        pts.append(("joint fit, 12 inputs shared", jl, float(np.median([r["tv_bmad_fit"] for r in rows])), GREEN, "s"))
         for lab, x, y, c, mk in pts:
             ax.scatter([x], [y], s=62, color=c, marker=mk, edgecolor=SURFACE, linewidth=1.2, zorder=3)
             off, ha = ((-7, 6), "right") if ses == "E331" and lab == "prior start, 240" else ((7, 6), "left") if lab.startswith("joint") else ((7, 4), "left")
