@@ -2423,3 +2423,8 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Per run it is lower than the prior-state fit on 9 of 13. By streak sign, mean fit score +90 / -90: 0.640 / 0.540.
   - TCAV-off rows (surrogate, 54 rows): tilt, mean over the rows, -90 against measured -173; on run 16035's own rows +11 um/deg against the measured +181. As every other state.
 - Its Bmad probe (s2e_efb_probe_E331_nolatent_norowcorr_r2_cont; scope stageG-nolatent-probe-r2cont) is tracking since 18:37 beside the RL session's Bmad gate; score about 20:30. Restart 1's second schedule started at 18:36 on GPU 1.
+
+## 11-26 18:42 Ryan: write the robust-input work up in the notebook entry once the current fits have finished
+
+- Ryan 11-26 (after 18:39): "After your current fits finish, write these up in the notebook entry as well". "These" = the answers to his questions of this evening: which fitted inputs are robust, what each group of inputs carries at a fitted state, the restricted refits (no machine input free; only the robust inputs free) with their Bmad scores, and the E331 restarts after their second schedules.
+- Plan: add them as new sections of lab-notebook/claude/analyses/2026-11-26_state-fits-several-starts-joint-fit.md (same style, figures for each point, reviewer pass), and revise its Result and Verdict where these results change them (the E300 machine inputs buy 0.043 once the phases are refitted). Running fits end about 02:15 (E331 robust-only), their Bmad probes about 06:30; the write-up follows the last score.
