@@ -2524,3 +2524,10 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Unlike the robust-only fit it does not leave run 15673 behind (0.583; robust only 0.602, no machine input 0.609).
 - Its Bmad probe is queued by the chain (behind the tracking of E300's no-machine-input state and of E331 restart 3's continued state).
 - **The joint fit with 240 iterations from the first joint fit's start began at 23:35 on GPU 1** (E300+E331_H_long_nolatent_norowcorr_common12_iters240; about 4 h).
+
+## 11-26 23:38 E331 with every machine input held at its prior centre: 0.2949; on E331 the machine inputs buy 0.054, twice E300's share
+
+- **E331_H_long_nolatent_norowcorr_nomachine_iters240 (19:17 to 23:38 on GPU 0, 259.1 min beside the probe scorings): image loss 0.2949.** The four converged full fits are at 0.2391 to 0.2416. So on E331 the machine inputs together improve the image loss by 0.053 to 0.056 (18 to 19 %); on E300 it was 0.042 (9 %).
+  - Per run every run is worse: mean fit score of the six +90 runs 0.801 (restart 2 with two schedules 0.640), of the six -90 runs 0.663 (0.540), run 16035 0.636 (0.549). On E300 the same comparison was 0.03 to 0.05 per run; here it is 0.09 to 0.24.
+  - The phases cannot take up the machine inputs' work as they did on E300: the L1 offset of the day goes to -0.02 deg (full fits +1.0), i.e. every run's L1 phase 1.6 to 2.5 deg lower (16021 -21.01 against -18.94 to -19.13), the streak stays at -9.3 %, and the final-focus correctors go to 1.1 to 1.5 widths (full fits 0.5 to 0.9).
+- The E331 robust-only fit started at 23:38 on GPU 0 (about 4 h); the E331 directions fit and the joint fit from random start 2 follow it there.
