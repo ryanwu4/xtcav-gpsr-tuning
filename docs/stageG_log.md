@@ -2708,3 +2708,8 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - So by Bmad random start 2 is the better joint state. Its common inputs: gun field -1.76, gun phase -1.51, L0B +1.22, Q19851 -0.56, Q19871 -0.72, BC14 +0.72, BC20 +1.59.
   - The joint directions fit started from the first start (my rule: lowest image loss). A second one from random start 2 is not worth it in my view: the 14 joint directions leave the common inputs no room, so its projected start would put random start 2's common inputs back at their centres, and what remains (each day's movers and sextupoles) differs little between the starts.
 - The GPU 0 chain of 11-26 20:52 has ended (all fits and probes done). Bmad: the restricted joint fit's E300 half is tracking since 14:29, its E331 half follows. Both GPUs idle; nothing of mine queued for them.
+
+## 11-27 15:02 E300 half of the restricted joint fit in Bmad: 0.578, the same as the single-day principal-directions fit
+
+- **Bmad probe (48 rows, tracked 14:29 to 15:01, scored 15:02): Bmad to measured 0.578.** Against the E300 reference (the single-day principal-directions fit, 0.569) -0.004 [-0.008, +0.003] paired, i.e. no difference although the medians differ by 0.009; against the full single-day fit +0.020 [+0.017, +0.029]; against the first start's joint state (0.576) about the same. Per run 0.564 / 0.654 / 0.562. Surrogate to Bmad 0.199.
+- So holding the shared inputs at their centres and each day to its principal directions costs E300 nothing in Bmad against its single-day reduction. The E331 half is tracking next.
