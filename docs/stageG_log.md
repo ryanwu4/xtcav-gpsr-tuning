@@ -2544,3 +2544,10 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - **Bmad probe of E331 restart 3's continued state (237 rows, tracked 00:06 to 02:00, scored 02:18): Bmad to measured 0.723.** Its one-schedule state scored 0.753: paired -0.018 [-0.025, -0.015] (the fourth second schedule out of four that improves Bmad's score). Against the current surrogate's fit (0.694) +0.055 [+0.047, +0.062]. Surrogate to measured 0.608; surrogate to Bmad 0.439, the largest of the E331 states.
 - **The five converged single-day E331 fits, image loss / Bmad: 0.2391 / 0.658, 0.2404 / 0.677, 0.2413 / 0.698, 0.2416 / 0.696, 0.2487 / 0.723** (restart 2, from the current surrogate's state, restart 1, prior state, restart 3). Same order in both, the third and fourth equal. The second minimum that restart 3 found is worse in Bmad as well, by 0.03 to 0.07.
 - The probe of the E300 directions fit is tracking since 02:01. Fits running: the joint fit of 240 iterations on GPU 1 (since 23:35), the E331 robust-only fit on GPU 0 (since 23:38). The RL session's Bmad gate has ended (load average 29).
+
+## 11-27 02:51 E300 principal-directions fit in Bmad: 0.569, two thirds of what the machine inputs buy there with a ninth of the movement
+
+- **Bmad probe of the E300 directions fit (48 rows, tracked 02:01 to 02:47, scored 02:51): Bmad to measured 0.569.** Against the converged full fit (0.548) paired +0.019 [+0.015, +0.023]. Surrogate to measured 0.546, surrogate to Bmad 0.196. Per run 15668 0.558, 15671 0.625, 15673 0.569.
+- **E300 in Bmad, the whole ladder: no machine input 0.614; five robust inputs 0.594; seven principal directions 0.569; joint state 0.569; full fit 0.548.** By the medians the directions fit recovers 0.045 of the 0.066 (68 %; the surrogate's own share was 54 %) with input pulls of norm 0.66 widths against 5.76.
+  - It scores the same as the joint fit's E300 state (0.569), which moves the inputs much further (Q19851 -1.1, S2EL strength +1.5).
+  - Unlike the robust-only state it brings most of run 15673's gain (0.569 against 0.621 robust only, 0.623 none, 0.538 full).
