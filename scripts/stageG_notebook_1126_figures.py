@@ -10,6 +10,8 @@ scripts/stageG_gap_off.py, stageG_gap_off_fit.py and stageG_gap_off_measured.py)
    tilt_scan        TCAV-off tilt of x over energy against the L2 scan: measured, Bmad, surrogate
    off_measured     measured TCAV-off images of run 16035 along its scan
    off_models       measured, Bmad and surrogate TCAV-off images at four rows of run 16021 (restart 2's state)
+   ladder           11-27: per day, fits of 240 iterations with fewer machine inputs free, surrogate and Bmad
+   converge         11-27: E331 starts after one and two schedules, image loss against Bmad
    gallery          streaked images of a +90 and a -90 run at restart 2's state (needs scripts/stageG_probe_gallery.py's output)
 The two figures of the fitted inputs by start are scripts/stageG_fit_states_figure.py's.
 """
@@ -142,10 +144,12 @@ def sign():
     sel = json.loads((REPO / "results/stageE/step_selection.json").read_text())
     sg = {ds[5:]: r["sign"] for ds, r in sel.items()}
     ST = [("older\nsurrogate", "E331_H_long_limits_psdl1_gain088_pulses_norowcorr", "s2e_efb_probe_E331_norowcorr"),
-          ("prior start\n240 it.", "E331" + N + "prior_cont", PN.format("E331", "prior_cont")),
+          ("prior\nstart", "E331" + N + "prior_cont", PN.format("E331", "prior_cont")),
           ("older-state\nstart", "E331" + N + "from_old", PN.format("E331", "from_old")),
-          ("random\nstart 1", "E331" + N + "r1", PN.format("E331", "r1")), ("random\nstart 2", "E331" + N + "r2", PN.format("E331", "r2")),
-          ("random\nstart 3", "E331" + N + "r3", PN.format("E331", "r3")), ("joint\nfit", JOINT, "s2e_efb_probe_E331_nolatent_joint_common12")]
+          ("random\nstart 1", "E331" + N + "r1_cont", PN.format("E331", "r1_cont")), ("random\nstart 2", "E331" + N + "r2_cont", PN.format("E331", "r2_cont")),
+          ("random\nstart 3", "E331" + N + "r3_cont", PN.format("E331", "r3_cont")),
+          ("joint fit\n240 it.", JOINT + "_iters240", "s2e_efb_probe_E331_nolatent_joint_common12_iters240")]
+    ST = [x for x in ST if probe(x[2]) is not None]
     fig, axs = plt.subplots(1, 2, figsize=(11.2, 4.2), facecolor=SURFACE, sharey=True)
     for ax, which in zip(axs, ("fit", "bmad")):
         style(ax)
@@ -168,7 +172,7 @@ def sign():
                      fontsize=10.5, loc="left", color=INK)
     axs[0].set_ylabel("image distance to the measurement, per run\n(bar: mean of the six runs)", fontsize=9)
     axs[0].legend(frameon=False, fontsize=8.5, loc="upper left")
-    fig.suptitle("E331: every state fits the −90° runs better than the +90° runs", fontsize=11.5, x=0.01, ha="left", color=INK)
+    fig.suptitle("E331, converged fits: every state fits the −90° runs better than the +90° runs", fontsize=11.5, x=0.01, ha="left", color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     save(fig, "sign")
 
@@ -321,7 +325,100 @@ def gallery():
     save(fig, "gallery")
 
 
-FIGS = {"loss_vs_bmad": loss_vs_bmad, "schedule": schedule, "sign": sign, "tilt_scan": tilt_scan, "off_measured": off_measured, "off_models": off_models, "gallery": gallery}
+# ----------------------------------------------------------------------------- 11-27: restricted fits and convergence
+JT = JOINT + "_iters240"
+
+
+def img_single(tag):
+    """image loss of a single-day state as single-day fits are evaluated: the fit file's own for a single-day fit, the
+    evaluation of scripts/stageG_state_parts.py for a joint fit's half (the joint fit weights the days together)"""
+    p = REPO / "results/stageG/parts" / f"{tag}.json"
+    if tag.split("_from_")[0] in ("E300", "E331") and "_from_E300+E331" in tag:
+        return json.loads(p.read_text())["all"] if p.exists() else None
+    q = FITS / f"{tag}.json"
+    return fit(tag)[1]["final_img_loss"] if q.exists() else None
+
+
+def bmad(name):
+    rows = probe(name)
+    return float(np.median([r["tv_bmad_fit"] for r in rows])) if rows else None
+
+
+LADDER = {"E300": [("no machine\ninput free", "E300" + N + "nomachine_iters240", PN.format("E300", "nomachine_iters240")),
+                   ("robust\ninputs only", "E300" + N + "robustonly_iters240", PN.format("E300", "robustonly_iters240")),
+                   ("principal\ndirections", "E300" + N + "prior_cont_dir05", PN.format("E300", "prior_cont_dir05")),
+                   ("joint fit\n(240 it.)", "E300_from_" + JT, "s2e_efb_probe_E300_nolatent_joint_common12_iters240"),
+                   ("all inputs\nfree", "E300" + N + "from_old", PN.format("E300", "from_old"))],
+          "E331": [("no machine\ninput free", "E331" + N + "nomachine_iters240", PN.format("E331", "nomachine_iters240")),
+                   ("robust\ninputs only", "E331" + N + "robustonly_iters240", PN.format("E331", "robustonly_iters240")),
+                   ("principal\ndirections", "E331" + N + "r2_cont_dir05", PN.format("E331", "r2_cont_dir05")),
+                   ("joint fit\n(240 it.)", "E331_from_" + JT, "s2e_efb_probe_E331_nolatent_joint_common12_iters240"),
+                   ("all inputs\nfree", "E331" + N + "r2_cont", PN.format("E331", "r2_cont"))]}
+
+
+def ladder():
+    fig, axs = plt.subplots(2, 2, figsize=(10.6, 6.6), facecolor=SURFACE)
+    for i, ses in enumerate(("E300", "E331")):
+        for j, (what, get) in enumerate((("surrogate's image loss (single-day evaluation)", lambda r: img_single(r[1])),
+                                          ("Bmad at the fitted state: image distance to the measurement", lambda r: bmad(r[2])))):
+            ax = axs[i, j]
+            style(ax)
+            ax.grid(axis="x", visible=False)
+            vals = [get(r) for r in LADDER[ses]]
+            xs = [k for k, v in enumerate(vals) if v is not None]
+            ax.plot(xs, [vals[k] for k in xs], color=GRID, lw=1.2, zorder=1)
+            for k in xs:
+                c = INK2 if k == 0 else GREEN if k == 4 else BLUE if k in (1, 2) else ORANGE
+                ax.scatter([k], [vals[k]], s=70, color=c, edgecolor=SURFACE, linewidth=1.2, zorder=3)
+                ax.annotate(f"{vals[k]:.3f}", (k, vals[k]), xytext=(0, 9), textcoords="offset points", ha="center", fontsize=8, color=INK)
+            for k in range(5):
+                if vals[k] is None:
+                    ax.annotate("pending", (k, ax.get_ylim()[0]), xytext=(0, 6), textcoords="offset points", ha="center", fontsize=8, color=INK2)
+            ax.set_xticks(range(5), [r[0] for r in LADDER[ses]], fontsize=8.2)
+            ax.tick_params(axis="x", labelcolor=INK)
+            ax.set_xlim(-0.5, 4.5)
+            lo, hi = min(v for v in vals if v is not None), max(v for v in vals if v is not None)
+            ax.set_ylim(lo - 0.18 * (hi - lo), hi + 0.22 * (hi - lo))
+            ax.set_title(f"{ses}: {what}", fontsize=9.5, loc="left", color=INK)
+    fig.suptitle("Fits of 240 iterations with fewer machine inputs free (lower is better)", fontsize=11.5, x=0.01, ha="left", color=INK)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    save(fig, "ladder")
+
+
+def converge():
+    pairs = [("prior start", "prior", "prior_cont"), ("random start 1", "r1", "r1_cont"), ("random start 2", "r2", "r2_cont"),
+             ("random start 3", "r3", "r3_cont")]
+    fig, ax = plt.subplots(figsize=(6.6, 4.6), facecolor=SURFACE)
+    style(ax)
+    for lab, a, b in pairs:
+        x0, y0 = img_single("E331" + N + a), bmad(PN.format("E331", a))
+        x1, y1 = img_single("E331" + N + b), bmad(PN.format("E331", b))
+        ax.annotate("", (x1, y1), (x0, y0), arrowprops=dict(arrowstyle="-|>", color=GRID, lw=1.4, shrinkA=5, shrinkB=5), zorder=1)
+        ax.scatter([x0], [y0], s=46, color=SURFACE, edgecolor=BLUE, linewidth=1.5, zorder=3)
+        ax.scatter([x1], [y1], s=60, color=BLUE, edgecolor=SURFACE, linewidth=1.2, zorder=3)
+        off, ha = {"prior start": ((7, -12), "left"), "random start 1": ((-8, 4), "right")}.get(lab, ((-8, -3), "right"))
+        ax.annotate(lab, (x1, y1), xytext=off, textcoords="offset points", ha=ha, fontsize=8, color=INK)
+    xo, yo = img_single("E331" + N + "from_old"), bmad(PN.format("E331", "from_old"))
+    ax.scatter([xo], [yo], s=60, color=GREEN, marker="s", edgecolor=SURFACE, linewidth=1.2, zorder=3)
+    ax.annotate("older-state start", (xo, yo), xytext=(7, -3), textcoords="offset points", fontsize=8, color=INK)
+    xj, yj = img_single("E331_from_" + JT), bmad("s2e_efb_probe_E331_nolatent_joint_common12_iters240")
+    if xj is not None and yj is not None:
+        ax.scatter([xj], [yj], s=60, color=ORANGE, marker="D", edgecolor=SURFACE, linewidth=1.2, zorder=3)
+        ax.annotate("joint fit, 240 it.", (xj, yj), xytext=(7, -3), textcoords="offset points", fontsize=8, color=INK)
+    old = bmad("s2e_efb_probe_E331_norowcorr")
+    ax.axhline(old, color=INK2, lw=1.0, ls=(0, (4, 3)), zorder=0)
+    ax.annotate("older surrogate's fit, in Bmad", (ax.get_xlim()[1], old), xytext=(-4, 4), textcoords="offset points", ha="right", fontsize=8, color=INK2)
+    ax.scatter([], [], s=46, color=SURFACE, edgecolor=BLUE, linewidth=1.5, label="after 120 iterations")
+    ax.scatter([], [], s=60, color=BLUE, edgecolor=SURFACE, label="after 240 iterations (two schedules)")
+    ax.legend(frameon=False, fontsize=8.5, loc="upper left")
+    ax.set_xlabel("surrogate's image loss at the end of the fit", fontsize=9)
+    ax.set_ylabel("Bmad at the fitted state: image distance to the measurement", fontsize=9)
+    ax.set_title("E331: converged starts rank the same in the surrogate and in Bmad", fontsize=10.5, loc="left", color=INK)
+    fig.tight_layout()
+    save(fig, "converge")
+
+
+FIGS = {"loss_vs_bmad": loss_vs_bmad, "schedule": schedule, "sign": sign, "tilt_scan": tilt_scan, "off_measured": off_measured, "off_models": off_models, "gallery": gallery, "ladder": ladder, "converge": converge}
 
 if __name__ == "__main__":
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK, "axes.labelcolor": INK2})
