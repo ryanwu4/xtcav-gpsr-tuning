@@ -57,7 +57,7 @@ def fig_example(jac, noise, out):
     m0 = measures(keys, f0)
     sig = noise_sigma(noise, "E300")
     panels = [("S2EL_xOffset", "strongest x mover"), ("S1ER_xOffset", "weakest x mover"),
-              ("S2ER_yOffset", "strongest y mover"), ("S2EL_yOffset", "weakest y mover here")]
+              ("S1ER_yOffset", "strongest y mover here"), ("S2EL_yOffset", "weakest y mover here")]
     fig, axs = plt.subplots(2, 2, figsize=(11, 7.5), constrained_layout=True)
     for ax, (mv, what) in zip(axs.ravel(), panels):
         nm = PRIMARY[plane(mv)]
@@ -103,10 +103,10 @@ def fig_window(jac, rep, noise, out):
         ylab.append(f"{mlabel(mv)}\n{QLABEL[nm]}")
     ax.axvline(H_REC, color="k", ls="--", lw=1)
     ax.set_xscale("log")
-    ax.set_xlim(20, 1600)
+    ax.set_xlim(10, 1600)
     ax.set_yticks(range(len(order)))
     ax.set_yticklabels(ylab, fontsize=8)
-    ax.set_xlabel("one-sided step h of a +-h pair [um]")
+    ax.set_xlabel("step h [um] (the pair goes to +h and -h)")
     ax.grid(alpha=0.3, which="both", axis="x")
     handles = [plt.Line2D([], [], marker="o", ls="", color=FAMILY_COLOR[f], label=f"smallest step for a 10 % slope, {lab}")
                for f, lab in (("E300", "E300 fit states"), ("E331", "E331 fit states"), ("golden", "design state"))]
@@ -158,7 +158,7 @@ def fig_bmad(jac, bm, out):
     a2.set_xscale("log")
     a2.set_xticks([150, 400, 1000], ["150", "400", "1000"])
     a2.minorticks_off()
-    a2.set_xlabel("one-sided step h of a +-h pair [um]")
+    a2.set_xlabel("step h [um] (the pair goes to +h and -h)")
     a2.set_ylabel("Bmad slope change against its +-50 um slope [%]")
     a2.set_ylim(0, 12)
     a2.legend(handles=[plt.Line2D([], [], marker="o", color="C0", label="x movers: DTOTR2 x per energy row"),

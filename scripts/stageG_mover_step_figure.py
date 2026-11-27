@@ -85,7 +85,7 @@ def main():
             ax.axvline(a.mark, color="k", ls=":", lw=1)
         ax.set_xscale("log"); ax.set_yscale("log")
         ax.set_title(f"{mv.split('_')[0]} {plane}: {label.split(',')[0]}", fontsize=10)
-        ax.set_xlabel("one-sided step h [um]")
+        ax.set_xlabel("step h [um] (response at +h; the pair also goes to -h)")
         ax.set_ylabel(label, fontsize=8)
         ax.grid(alpha=0.3, which="both")
     h, lab = axs[0, 0].get_legend_handles_labels()
