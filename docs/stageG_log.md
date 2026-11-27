@@ -2485,3 +2485,9 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 
 - scripts/stageG_gap_off.py on s2e_efb_probe_E331_nolatent_norowcorr_r2_cont (38 rows, run 16035's images matched by distance from the BC14 centre; GPU 1 beside restart 3's fit, done 20:57): tilt measured -219, Bmad -318, surrogate -174; bend rms 120 / 205 / 145; curves measured to Bmad 225, measured to surrogate 189, Bmad to surrogate 107 um. Rows of 16021 / 16022: Bmad -585 / -51, surrogate -393 / +46.
 - Against the scan: Bmad -108 / -38 um/deg, surrogate -71 / -10, where 16035's images have +159 / +152. So the best state in Bmad (0.658) still has Bmad's bend at 1.7 times the measured one and the tilt falling along the scan where the measured one rises.
+
+## 11-26 21:25 E300 with only the robust inputs free, in Bmad: 0.594 against 0.548 for the full fit; two of three runs are as good, run 15673 is not
+
+- **Bmad probe of the E300 robust-only fit (48 rows, tracked 20:34 to 21:20, scored 21:24): Bmad to measured 0.594.** The converged full fit (from the current surrogate's state) scores 0.548: paired +0.035 [+0.029, +0.040]. The current surrogate's own fit 0.547, the joint state 0.569. Surrogate to measured 0.558, surrogate to Bmad 0.190.
+  - Per run, robust only / full fit: 15668 0.553 / 0.581, 15671 0.618 / 0.619, 15673 0.621 / 0.538. So with five inputs Bmad is as close on 15668 and 15671 as with all 32, and the whole difference is run 15673, the run the surrogate also said needs the other inputs (fit score 0.602 against 0.556).
+  - In the surrogate the robust-only fit recovered 45 % of what the machine inputs buy (0.4748 between 0.4937 and 0.4514). In Bmad the comparison needs the no-machine-input state's score, whose probe is queued behind the tracking of E331 restart 1's continued state (started when this one ended).
