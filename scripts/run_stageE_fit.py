@@ -598,8 +598,9 @@ def subspace_pulls(models):
 
 
 def subspace_penalty(models):
-    """SUBSPACE (Stage G identifiability study, Ryan 11-08): WEIGHT x |p - V V^T p|^2 for the E331 model's input
-    pulls p, V = the identified directions (orthonormal columns, pull units). A joint file (stageG_joint_jacobian.py,
+    """SUBSPACE (Stage G identifiability study, Ryan 11-08): WEIGHT x |p - V V^T p|^2 for the input pulls p of a
+    one-day fit's model (of the E331 model when a one-day file is given to a fit of several days),
+    V = the identified directions (orthonormal columns, pull units). A joint file (stageG_joint_jacobian.py,
     names "E300:...") takes p = subspace_pulls over all the sessions' models."""
     if SUBSPACE is None:
         return 0.0
@@ -611,9 +612,9 @@ def subspace_penalty(models):
         return w * (p - Vt @ (Vt.T @ p)).pow(2).sum()
     out = 0.0
     for m in models:
-        if m.session != "E331":
-            continue
-        n, p = input_pulls(m)
+        if m.session != "E331" and len(models) > 1:     # a one-day file in a fit of several days: the E331 model only.
+            continue                                    # In a one-day fit it restricts that day's model (11-26: before, an
+        n, p = input_pulls(m)                           # E300-only fit was left unrestricted)
         assert n == names, "subspace file inputs differ from the fit's"
         Vt = V.to(p)
         out = out + w * (p - Vt @ (Vt.T @ p)).pow(2).sum()
