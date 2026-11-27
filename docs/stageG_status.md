@@ -1,6 +1,6 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-27 13:14
+Last updated: 11-27 14:34
 
 **Reference states (Ryan, 11-26 / 11-27): E300 = the fit held to its 7 principal directions (E300_H_long_nolatent_norowcorr_prior_cont_dir05, Bmad 0.569); E331 = random start 2 after 240 iterations (E331_H_long_nolatent_norowcorr_r2_cont, Bmad 0.658).**
 
