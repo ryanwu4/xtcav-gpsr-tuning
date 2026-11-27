@@ -2559,3 +2559,14 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - **By streak sign, mean fit score, none / robust only / full (restart 2, two schedules): -90 runs 0.663 / 0.543 / 0.540; +90 runs 0.801 / 0.716 / 0.640; the TCAV-off run 16035 0.636 / 0.633 / 0.549.** The robust eight do all of the -90 runs' improvement, half of the +90 runs', and nothing for the TCAV-off run. What the other 24 inputs (movers first) add is the +90 runs and the TCAV-off images.
   - The list of eight was fixed at 18:04, before the restarts had converged; it includes the drive pulse length, which has since dropped off the robust list (it ends at -0.57 here), and the solenoid, which has loosened.
 - The restricted chain's fits are done. Its probes: E331 robust-only tracking since 03:39, then E331 with no machine input (the two E300 ones are scored). The GPU 0 chain of 20:52 (E331 directions fit, joint fit from random start 2) takes GPU 0 from here.
+
+## 11-27 04:13 The joint fit with 240 iterations: as single-day fits are evaluated, E300 0.4580 and E331 0.2418; sharing the 12 inputs costs 1.5 % and at most 1 %
+
+- **E300+E331_H_long_nolatent_norowcorr_common12_iters240 (23:35 to 04:09 on GPU 1, 273.0 min; one schedule of 240 iterations from the first joint fit's start): image loss 0.2757** (the 120-iteration joint fit 0.2823); in the joint weighting E300 0.4699, E331 0.2388.
+- **Evaluated as single-day fits are (scripts/stageG_state_parts.py on the two extracted halves): E300 0.4580, E331 0.2418.** The 120-iteration joint fit gave 0.4600 and 0.2495; the converged single-day fits are at 0.4507 to 0.4521 (E300) and 0.2391 to 0.2416 (E331).
+  - **Cost of sharing with both sides converged: E300 1.5 % (against 0.4514), E331 0.1 to 1.1 %.** The 1.9 % and 3.3 % of 18:04 were with an unconverged joint fit; E331's cost was almost all iterations.
+  - No input at a limit; largest E300 BC20 offset +1.59 (common), E331 S1EL strength -1.83.
+  - Common inputs, 240 / 120 iterations: gun field -0.74 / -0.67, gun phase -0.29 / -0.65, L0B phase +0.47 / +0.49, laser timing 0.00 / +0.27, L0AF phase -0.24 / +0.16, Q19851 -1.14 / -1.09, Q19871 -1.19 / -1.14, spot size +0.13 / +0.21, truncation radius -0.24 / -0.13, MTE -0.06 / -0.08, BC14 offset +0.64 / +0.42, BC20 offset +1.59 / +0.92. The launch quads and the BC20 offset are the common inputs that leave the centre; the gun, laser and L0 inputs stay within 0.75 widths.
+  - Phases: E300 L1 offset of the day +1.88 deg, L2 -1.22, streak +1.2 %; E331 +0.90, +1.72, -9.9 %.
+- I extracted the E331 half with the chain's own command so that both halves could be evaluated now (the chain extracts it only after the E300 half's probe); the chain finds the file and goes on. Probes of both halves are queued by the chain.
+- scripts/stageG_state_parts.py: without --group it now gives only the loss as fitted and with every input at its centre.

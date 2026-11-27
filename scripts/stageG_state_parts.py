@@ -28,7 +28,8 @@ def main():
 
     ap = argparse.ArgumentParser()
     ap.add_argument("fit")
-    ap.add_argument("--group", nargs="+", action="append", required=True, metavar=("NAME", "KEY"))
+    ap.add_argument("--group", nargs="+", action="append", default=[], metavar=("NAME", "KEY"),
+                    help="without any group: only the image loss as fitted and with every input at its centre")
     a = ap.parse_args()
     d = json.loads((REPO / a.fit).read_text())
     assert len(d["sessions"]) == 1, "a single-day fit file (use the session's half of a joint fit)"
@@ -43,15 +44,20 @@ def main():
     groups["rest"] = [k for k in names if k not in named]
     raw0 = m.delta_raw.detach().clone()
 
+    done = {}
+
     def loss(keep):
         """image loss with the inputs of the groups in `keep` as fitted and the others at their centres"""
+        if frozenset(keep) in done:
+            return done[frozenset(keep)]
         on = {k for g in keep for k in groups[g]}
         m.delta_raw.copy_(raw0)
         for i, k in enumerate(names):
             if k not in on:
                 m.delta_raw[..., i] = 0.0
         e = F.evaluate([m], [t], {})[0]
-        return float(e["img"])
+        done[frozenset(keep)] = float(e["img"])
+        return done[frozenset(keep)]
 
     G = list(groups)
     res = {"fit": a.fit, "groups": groups, "recorded_final_img_loss": min(q["final_img_loss"] for q in d["fits"]),
