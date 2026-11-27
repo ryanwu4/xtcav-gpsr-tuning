@@ -2531,3 +2531,10 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Per run every run is worse: mean fit score of the six +90 runs 0.801 (restart 2 with two schedules 0.640), of the six -90 runs 0.663 (0.540), run 16035 0.636 (0.549). On E300 the same comparison was 0.03 to 0.05 per run; here it is 0.09 to 0.24.
   - The phases cannot take up the machine inputs' work as they did on E300: the L1 offset of the day goes to -0.02 deg (full fits +1.0), i.e. every run's L1 phase 1.6 to 2.5 deg lower (16021 -21.01 against -18.94 to -19.13), the streak stays at -9.3 %, and the final-focus correctors go to 1.1 to 1.5 widths (full fits 0.5 to 0.9).
 - The E331 robust-only fit started at 23:38 on GPU 0 (about 4 h); the E331 directions fit and the joint fit from random start 2 follow it there.
+
+## 11-27 00:11 E300 with no machine input free, in Bmad: 0.614; the Bmad ladder for E300
+
+- **Bmad probe of the E300 fit with every machine input at its centre (48 rows, tracked 23:15 to 00:06, scored 00:10): Bmad to measured 0.614.** Against the converged full fit (0.548) paired +0.048 [+0.039, +0.054]. Surrogate to measured 0.573, surrogate to Bmad 0.212.
+- **E300 in Bmad: no machine input 0.614; five robust inputs 0.594; joint state 0.569; full fit 0.548.** The robust-only state against the no-machine-input state: paired -0.016 [-0.020, -0.007]; against the full fit +0.035 [+0.029, +0.040]. So in Bmad the machine inputs buy 0.066 (11 %) by the medians and the robust five recover about a third of it (the surrogate said 45 % of its 0.042).
+  - Per run, no machine input / robust only / full: 15668 0.583 / 0.553 / 0.581, 15671 0.671 / 0.618 / 0.619, 15673 0.623 / 0.621 / 0.538. In Bmad run 15668 is as well described with no machine correction as with all of them; the robust five carry all of run 15671's gain; run 15673's gain (0.085) comes only with the other inputs.
+- The probe of the E300 directions fit is next but one in the tracking queue (E331 restart 3's continued state is tracking since 00:06).
