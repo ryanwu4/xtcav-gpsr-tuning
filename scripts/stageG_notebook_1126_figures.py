@@ -5,7 +5,7 @@ scripts/stageG_gap_off.py, stageG_gap_off_fit.py and stageG_gap_off_measured.py)
   python scripts/stageG_notebook_1126_figures.py [NAME ...]
 -> results/stageG/figures/nb1126_<name>.png for
    loss_vs_bmad     surrogate image loss at the end of each fit against Bmad's image distance at the same state
-   schedule         image loss along the fit: one schedule of 240 iterations against two of 120
+   schedule         the fit's data term along the fit: one schedule of 240 iterations against two of 120
    sign             E331 scores per run by streak sign, surrogate and Bmad
    tilt_scan        TCAV-off tilt of x over energy against the L2 scan: measured, Bmad, surrogate
    off_measured     measured TCAV-off images of run 16035 along its scan
@@ -130,7 +130,7 @@ def schedule():
         ax.set_ylim(0.46, 0.9)
         ax.set_xlim(0, 242)
         ax.set_xlabel("iteration", fontsize=9)
-    a.set_ylabel("image loss during the fit", fontsize=9)
+    a.set_ylabel("data term during the fit\n(image loss + charge-split and streak-off terms)", fontsize=9)
     fig.tight_layout()
     save(fig, "schedule")
 
