@@ -2514,3 +2514,13 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Third time out of three that a second schedule improves Bmad's score: prior state 0.744 to 0.696, restart 2 0.672 to 0.658, restart 1 0.712 to 0.698.
 - **The four converged single-day E331 fits, image loss / Bmad: 0.2391 / 0.658 (restart 2), 0.2404 / 0.677 (from the current surrogate's state), 0.2413 / 0.698 (restart 1), 0.2416 / 0.696 (prior state).** The order is the same in both, the last two equal within their intervals. My reading of 16:10 that the surrogate cannot rank E331 states finely came from comparing fits that had not converged; among converged fits a difference of 0.001 to 0.002 in image loss goes with 0.02 in Bmad, in the right direction.
   - Restart 3's continued state (0.2487, the other mover configuration) is the test of whether that holds further out; its probe is waiting for the tracking of E300's no-machine-input state (started 23:15).
+
+## 11-26 23:36 E300 principal-directions fit: 0.4707 with 0.66 widths of input movement, exactly inside its seven directions; the joint fit of 240 iterations started
+
+- **E300_H_long_nolatent_norowcorr_prior_cont_dir05 (22:53 to 23:35 on GPU 1, 41.7 min): image loss 0.4707.** Its input pulls have norm 0.66 widths over the 39 inputs (the full fit 5.76) and lie 0.000 outside the seven directions (the full fit 5.73 outside). The restriction is applied this time.
+  - **The E300 ladder, each a fit of 240 iterations: no machine input free 0.4937; seven principal directions 0.4707; five robust inputs free 0.4748; all inputs free 0.4514.** The directions fit recovers 54 % of what the machine inputs buy (0.023 of 0.042) with a ninth of the movement; the robust-only fit 45 %.
+  - Largest pulls: delay between the pulses +0.46, S2EL mover x -0.28 mm, S2ER mover x -0.19 mm, S2EL mover y -0.18 mm, drive fraction +0.16 (0.658), S1EL mover y +0.14 mm, S1ER mover x +0.12 mm. Nothing above half a width. The final-focus settings are among the 39 restricted inputs.
+  - Phases: L1 offset of the day +1.97 deg, L2 offset -0.96 deg, streak +1.1 %. Per run, fit score, directions / full: 15668 0.539 / 0.525, 15671 0.585 / 0.559, 15673 0.583 / 0.556.
+  - Unlike the robust-only fit it does not leave run 15673 behind (0.583; robust only 0.602, no machine input 0.609).
+- Its Bmad probe is queued by the chain (behind the tracking of E300's no-machine-input state and of E331 restart 3's continued state).
+- **The joint fit with 240 iterations from the first joint fit's start began at 23:35 on GPU 1** (E300+E331_H_long_nolatent_norowcorr_common12_iters240; about 4 h).
