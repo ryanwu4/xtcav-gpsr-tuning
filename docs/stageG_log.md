@@ -2577,3 +2577,7 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Leverage (1 = most): S2ER mover x 1.00, S2EL mover x 0.98, S2EL mover y 0.44, S1EL mover y 0.37, S1EL mover x 0.27, S2ER strength 0.24, S1ER mover x 0.23, S1ER strength 0.17, S2ER mover y 0.13, drive fraction 0.12. As on E300, the movers lead.
 - The chain goes on to the projected start and the fit held inside the eight directions (240 iterations, about 3.5 h).
 - **Joint fit from random start 1:** the three-iteration check ran (image loss 0.5383 after three iterations: E300 1.10, E331 0.43; every common input has the same centre, width and limits in both days' models) and the fit of 240 iterations started at 04:16 on GPU 1.
+
+## 11-27 04:28 The RL session's Bmad gate ended at 04:27 (its message); my note of 02:19 was wrong
+
+- The next-controller session (photoinjector-rl-a5) wrote that its closed-loop Bmad run finished at 04:27 and that it has nothing else large queued on the CPUs or on GPU 0. At 02:19 I had written that the gate had ended, inferring it from a load average of 29; that was the gap between two of my own trackings, not the end of its run. My probes up to 04:27 therefore all ran beside it (1.9 h for 237 rows in place of 1.4).
