@@ -2480,3 +2480,8 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Surrogate image loss against Bmad over the four converged single-day E331 states: 0.2391 / 0.658 (restart 2), 0.2404 / 0.677 (from the current surrogate's state), 0.2416 / 0.696 (prior state); restart 1 (0.2413) is being tracked. In this small set the order is the same.
 - Ryan agreed (his answer logged at 19:43, "1,2: yes") that restart 2 after two schedules is E331's reference if its Bmad score holds up. It does. **Started for GPU 0 at 20:52 (scope stageG-nolatent-dj0, log results/stageG/logs/nolatent_dj0.log): the E331 directions fit from that state, then the joint fit from random start 2.** It waits until the restricted fits have ended.
 - Its TCAV-off rows in Bmad are being evaluated on GPU 1 beside restart 3's fit.
+
+## 11-26 20:58 E331 restart 2's continued state, TCAV-off rows in Bmad: the same picture as every other state
+
+- scripts/stageG_gap_off.py on s2e_efb_probe_E331_nolatent_norowcorr_r2_cont (38 rows, run 16035's images matched by distance from the BC14 centre; GPU 1 beside restart 3's fit, done 20:57): tilt measured -219, Bmad -318, surrogate -174; bend rms 120 / 205 / 145; curves measured to Bmad 225, measured to surrogate 189, Bmad to surrogate 107 um. Rows of 16021 / 16022: Bmad -585 / -51, surrogate -393 / +46.
+- Against the scan: Bmad -108 / -38 um/deg, surrogate -71 / -10, where 16035's images have +159 / +152. So the best state in Bmad (0.658) still has Bmad's bend at 1.7 times the measured one and the tilt falling along the scan where the measured one rises.
