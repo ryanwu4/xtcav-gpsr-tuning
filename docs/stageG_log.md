@@ -2500,3 +2500,10 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - **So of five E331 starts four reach the same image loss (0.239 to 0.242) and one ends 3 % higher in another mover configuration.** With two schedules each, the starts answer Ryan's question for E331: the loss level is reproducible, a second minimum exists, and within the main group the state still differs by 0.46 to 0.85 widths.
   - Its one-schedule state was the worst in Bmad (0.753). The probe of the continued state is queued (scope stageG-nolatent-probe-r3cont) behind restart 1's, which is tracking since 21:20.
 - The restarts' chain ended at 22:43 and the chain of 19:43 took GPU 1 (E300 sensitivity first). The E331 fit with no machine input free is still running on GPU 0 (since 19:17, slowed by the probe scorings there).
+
+## 11-26 22:53 E300 sensitivity on the new surrogate works: seven principal directions at the 5 % cut, led by the sextupoles' x movers
+
+- scripts/stageG_e331_jacobian.py at the state of the E300 prior-state fit with 240 iterations (GPU 1, 22:45 to 22:53, 456 s; 48 rows, 39 inputs, 20 nuisances marginalized): relative singular values 1, 0.276, 0.258, 0.230, 0.136, 0.103, 0.081 | 0.048, 0.041, 0.036, ...: **7 directions at the 5 % cut** (6 at 10 %, 13 at 2 %). The 11-23 sensitivity at the older surrogate's E300 fit had 16.
+- Leverage in the seven (1 = most): S2EL mover x 1.00, S2ER mover x 0.88, S1EL mover x 0.48, S1ER mover x 0.39, drive fraction 0.25, witness pulse length 0.20, S1ER mover y 0.14, delay 0.14, S2ER mover y 0.13, drive pulse length 0.12.
+  - The directions are in prior widths, and the movers' width is 1 mm since 11-25 (it was narrower on 11-23), which is part of why they lead and why fewer directions pass the cut relative to the largest. It agrees with the group evaluation of 18:04, where the movers carried the largest share at the E300 states.
+- The chain goes on to the projected start and the fit held inside the seven directions (240 iterations).
