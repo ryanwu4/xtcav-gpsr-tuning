@@ -2507,3 +2507,10 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
 - Leverage in the seven (1 = most): S2EL mover x 1.00, S2ER mover x 0.88, S1EL mover x 0.48, S1ER mover x 0.39, drive fraction 0.25, witness pulse length 0.20, S1ER mover y 0.14, delay 0.14, S2ER mover y 0.13, drive pulse length 0.12.
   - The directions are in prior widths, and the movers' width is 1 mm since 11-25 (it was narrower on 11-23), which is part of why they lead and why fewer directions pass the cut relative to the largest. It agrees with the group evaluation of 18:04, where the movers carried the largest share at the E300 states.
 - The chain goes on to the projected start and the fit held inside the seven directions (240 iterations).
+
+## 11-26 23:33 E331 restart 1 after two schedules, in Bmad: 0.698; among the four converged single-day E331 fits the surrogate's order and Bmad's agree
+
+- **Bmad probe of E331 restart 1's continued state (237 rows, tracked 21:20 to 23:15, scored 23:32): Bmad to measured 0.698.** Its one-schedule state scored 0.712: paired -0.028 [-0.035, -0.024]. Against the current surrogate's fit (0.694) +0.010 [+0.002, +0.018]. Surrogate to measured 0.601, surrogate to Bmad 0.367.
+  - Third time out of three that a second schedule improves Bmad's score: prior state 0.744 to 0.696, restart 2 0.672 to 0.658, restart 1 0.712 to 0.698.
+- **The four converged single-day E331 fits, image loss / Bmad: 0.2391 / 0.658 (restart 2), 0.2404 / 0.677 (from the current surrogate's state), 0.2413 / 0.698 (restart 1), 0.2416 / 0.696 (prior state).** The order is the same in both, the last two equal within their intervals. My reading of 16:10 that the surrogate cannot rank E331 states finely came from comparing fits that had not converged; among converged fits a difference of 0.001 to 0.002 in image loss goes with 0.02 in Bmad, in the right direction.
+  - Restart 3's continued state (0.2487, the other mover configuration) is the test of whether that holds further out; its probe is waiting for the tracking of E300's no-machine-input state (started 23:15).
