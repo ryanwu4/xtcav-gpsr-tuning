@@ -2570,3 +2570,10 @@ Chain scripts/stageG_e300_norowcorr.sh ended 10:11 (two fits, two probes of 48 r
   - Phases: E300 L1 offset of the day +1.88 deg, L2 -1.22, streak +1.2 %; E331 +0.90, +1.72, -9.9 %.
 - I extracted the E331 half with the chain's own command so that both halves could be evaluated now (the chain extracts it only after the E300 half's probe); the chain finds the file and goes on. Probes of both halves are queued by the chain.
 - scripts/stageG_state_parts.py: without --group it now gives only the loss as fitted and with every input at its centre.
+
+## 11-27 04:17 E331 sensitivity: eight principal directions at the 5 % cut; the joint fit from random start 1 passed its check and started
+
+- scripts/stageG_e331_jacobian.py at the state of E331 restart 2 after two schedules (GPU 0, 03:40 to 04:16): relative singular values 1, 0.428, 0.293, 0.195, 0.157, 0.130, 0.089, 0.069 | 0.048, 0.041, ...: **8 directions at the 5 % cut** (the 11-19 sensitivity at the older surrogate's fit had 12).
+  - Leverage (1 = most): S2ER mover x 1.00, S2EL mover x 0.98, S2EL mover y 0.44, S1EL mover y 0.37, S1EL mover x 0.27, S2ER strength 0.24, S1ER mover x 0.23, S1ER strength 0.17, S2ER mover y 0.13, drive fraction 0.12. As on E300, the movers lead.
+- The chain goes on to the projected start and the fit held inside the eight directions (240 iterations, about 3.5 h).
+- **Joint fit from random start 1:** the three-iteration check ran (image loss 0.5383 after three iterations: E300 1.10, E331 0.43; every common input has the same centre, width and limits in both days' models) and the fit of 240 iterations started at 04:16 on GPU 1.
