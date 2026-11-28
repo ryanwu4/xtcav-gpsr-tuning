@@ -12,6 +12,7 @@ scripts/stageG_gap_off.py, stageG_gap_off_fit.py and stageG_gap_off_measured.py)
    off_models       measured, Bmad and surrogate TCAV-off images at four rows of run 16021 (restart 2's state)
    ladder           11-27: per day, fits of 240 iterations with fewer machine inputs free, surrogate and Bmad
    converge         11-27: E331 starts after one and two schedules, image loss against Bmad
+   gap              11-27: per run, the measurement floor against the surrogate's and Bmad's distance at the reference states
    gallery          streaked images of a +90 and a -90 run at restart 2's state (needs scripts/stageG_probe_gallery.py's output)
 The two figures of the fitted inputs by start are scripts/stageG_fit_states_figure.py's.
 """
@@ -420,7 +421,44 @@ def converge():
     save(fig, "converge")
 
 
-FIGS = {"loss_vs_bmad": loss_vs_bmad, "schedule": schedule, "sign": sign, "tilt_scan": tilt_scan, "off_measured": off_measured, "off_models": off_models, "gallery": gallery, "ladder": ladder, "converge": converge}
+
+def gap():
+    """measurement floor (shot-to-shot distance of the targets), surrogate and Bmad to the measurement per run, at the
+    two reference states"""
+    NONE = {"15668": "results/stageD3/15668/targets_rowref_none_streak0.6.npz", "15671": "results/stageD3/15671/targets_rowref_none_streak0.6.npz",
+            "15673": "results/stageD2/15673/targets_rowref_none_streak0.6.npz"}
+    sel = json.loads((REPO / "results/stageE/step_selection.json").read_text())
+    sg = {ds[5:]: r["sign"] for ds, r in sel.items()}
+    fig, axs = plt.subplots(1, 2, figsize=(11.0, 4.5), facecolor=SURFACE, gridspec_kw={"width_ratios": [3, 12]}, sharey=True)
+    for ax, ses, name in zip(axs, ("E300", "E331"), (PN.format("E300", "prior_cont_dir05"), PN.format("E331", "r2_cont"))):
+        style(ax)
+        ax.grid(axis="x", visible=False)
+        rows = probe(name)
+        runs = sorted({str(q["run"]) for q in rows}, key=lambda r: (sg.get(r, ""), r))
+        for k, r in enumerate(runs):
+            z = np.load(REPO / (NONE[r] if ses == "E300" else f"results/stageE/{r}/targets_rowref_none_streak0.6.npz"))
+            rr = [q for q in rows if str(q["run"]) == r]
+            fl = float(np.nanmean(np.asarray(z["floors_tv"], float)[sorted({int(q["step"]) for q in rr})]))
+            sv = float(np.median([q["tv_cnf_fit"] for q in rr]))
+            bv = float(np.median([q["tv_bmad_fit"] for q in rr]))
+            ax.plot([k, k], [fl, bv], color=GRID, lw=1.4, zorder=1)
+            ax.scatter([k], [fl], s=46, color=INK2, marker="_", linewidth=2.2, zorder=3, label="measurement floor (half the shots against the other half)" if k == 0 and ses == "E300" else None)
+            ax.scatter([k], [sv], s=46, color=ORANGE, marker="D", edgecolor=SURFACE, linewidth=1.0, zorder=3, label="surrogate at its fitted state" if k == 0 and ses == "E300" else None)
+            ax.scatter([k], [bv], s=52, color=BLUE, edgecolor=SURFACE, linewidth=1.0, zorder=4, label="Bmad at the same state" if k == 0 and ses == "E300" else None)
+        lab = [r if ses == "E300" else f"{r}\n{'+90°' if sg[r] == '+90' else '−90°'}" for r in runs]
+        ax.set_xticks(range(len(runs)), lab, fontsize=8)
+        ax.tick_params(axis="x", labelcolor=INK)
+        ax.set_xlim(-0.6, len(runs) - 0.4)
+        ax.set_ylim(0, 0.85)
+        ax.set_title(f"{ses} reference state", fontsize=10, loc="left", color=INK)
+    axs[0].set_ylabel("image distance to the measurement\n(median per run)", fontsize=9)
+    fig.legend(loc="upper left", frameon=False, fontsize=8.5, ncol=3, bbox_to_anchor=(0.005, 0.925))
+    fig.suptitle("The model is four to five times the measurement's own noise away from the data", fontsize=11, x=0.01, ha="left", color=INK, y=0.985)
+    fig.tight_layout(rect=(0, 0, 1, 0.86))
+    save(fig, "gap")
+
+
+FIGS = {"loss_vs_bmad": loss_vs_bmad, "schedule": schedule, "sign": sign, "tilt_scan": tilt_scan, "off_measured": off_measured, "off_models": off_models, "gallery": gallery, "ladder": ladder, "converge": converge, "gap": gap}
 
 if __name__ == "__main__":
     plt.rcParams.update({"font.family": "DejaVu Sans", "text.color": INK, "axes.labelcolor": INK2})
