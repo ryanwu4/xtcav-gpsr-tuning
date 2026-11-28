@@ -1,6 +1,8 @@
 # Stage G status (kept current; the history is in stageG_log.md)
 
-Last updated: 11-27 15:02
+Last updated: 11-27 16:28
+
+**Now (11-27 16:28): nothing of mine running; every fit and Bmad probe of the 11-26 / 11-27 round is done (log 11-27 16:27). Open with Ryan: E300 reference (principal-directions state, or random start 2's joint state, Bmad 0.559 against 0.569); an E331 reduced state of the principal directions plus solenoid, delay and L0B phase.**
 
 **Reference states (Ryan, 11-26 / 11-27): E300 = the fit held to its 7 principal directions (E300_H_long_nolatent_norowcorr_prior_cont_dir05, Bmad 0.569); E331 = random start 2 after 240 iterations (E331_H_long_nolatent_norowcorr_r2_cont, Bmad 0.658).**
 
