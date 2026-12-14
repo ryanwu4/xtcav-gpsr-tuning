@@ -32,12 +32,16 @@ from stageF_make_bmad_probe import fit_session, reset  # noqa: E402
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "results" / "stageG" / "identifiability"
 EPS_RAW = {"l2_shift_deg": 0.25, "l1_shift_deg": 0.25, "l2_gain_m1": 0.01, "l2_session_deg": 0.25,
-           "l1_session_deg": 0.25, "veff_frac": 0.01, "log_nu_y": 0.01, "blur_u": 0.05, "dtr": 0.002}
+           "l1_session_deg": 0.25, "veff_frac": 0.01, "log_nu_y": 0.01, "blur_u": 0.05, "dtr": 0.002,
+           "sign_v_frac": 0.1}
 
 
 def set_pull(m, j, pull):
     """delta_raw[j] such that knob j sits `pull` prior sigma from its base row (inside the tanh box)."""
     d = float(pull) * float(m.s.sigma_norm[j])
+    if d == 0.0:
+        m.delta_raw[j] = 0.0
+        return
     lo = getattr(m.s, "bound_lo", None)
     b = float(m.s.bound_hi[j] if d >= 0 else m.s.bound_lo[j]) if lo is not None else float(m.s.bound_norm[j])
     m.delta_raw[j] = float(np.arctanh(np.clip(d / b, -0.999, 0.999)))
@@ -52,13 +56,18 @@ def set_ff_pull(m, j, pull):
 
 
 @torch.no_grad()
-def images(m, slots, rows, chunk, ds=2):
+def images(m, slots, rows, chunk, ds=2, with_off=0.0):
+    """Per row the streaked target slots' images (the off image for a TCAV-off row), every ds-th pixel; with_off > 0
+    (D1203, off images fitted at every step) also the off image times with_off (its weight against one streaked image
+    in the fit's loss: w_off 0.1 per row against two streaked images per row = 0.2)."""
     out = []
     for lo in range(0, len(rows), chunk):
         r = rows[lo:lo + chunk]
         imgs, _, off = m.forward_full(rows=r)
         for k, i in enumerate(r):
             im = off[k] if not slots[i] else torch.cat([imgs[s, k] for s in slots[i]], 0)
+            if with_off and slots[i]:
+                im = torch.cat([im, with_off * off[k]], 0)
             out.append(im[::ds, ::ds].reshape(-1))
     return torch.stack(out).float().cpu()                      # (len(rows), npix)
 
@@ -72,6 +81,7 @@ def main():
     ap.add_argument("--chunk", type=int, default=16)
     ap.add_argument("--cut", type=float, nargs="+", default=[0.05, 0.1, 0.02])
     ap.add_argument("--smoke", action="store_true", help="code-path check: 3 inputs, 2 FF settings, 4 nuisances")
+    ap.add_argument("--with-off", type=float, default=0.0, help="also the off image of streaked rows, times this weight (D1203: 0.2)")
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     d = json.loads((REPO / a.fit).read_text())
@@ -89,7 +99,7 @@ def main():
     run_idx = m.run_idx.cpu().numpy() if hasattr(m, "run_idx") and m.run_idx is not None else np.zeros(B, int)
     all_rows = list(range(B))
     t0 = time.time()
-    base_img = images(m, slots, all_rows, a.chunk)
+    base_img = images(m, slots, all_rows, a.chunk, with_off=a.with_off)
     print(f"{B} rows, {base_img.shape[1]} px each; one forward {time.time() - t0:.1f} s", flush=True)
     names_in, _ = F.input_pulls(m)
     n_cnf = len(m.s.fit_knobs)
@@ -97,9 +107,9 @@ def main():
 
     def column(apply, rows):
         apply(+1)
-        ip = images(m, slots, rows, a.chunk)
+        ip = images(m, slots, rows, a.chunk, with_off=a.with_off)
         apply(-1)
-        im = images(m, slots, rows, a.chunk)
+        im = images(m, slots, rows, a.chunk, with_off=a.with_off)
         apply(0)
         c = torch.zeros_like(base_img)
         c[rows] = (ip - im) / 2.0
@@ -108,7 +118,13 @@ def main():
     with torch.no_grad():
         p_in = F.input_pulls(m)[1].detach().cpu().numpy()          # current pulls (0 at the prior state)
         for j in range(3 if a.smoke else n_cnf):                 # surrogate inputs, prior sigma units
-            cols.append(column(lambda s, j=j: set_pull(m, j, p_in[j] + s * a.eps), all_rows) / a.eps)
+            # an input whose range ends at its base row on one side (D1203: S1ER - S1EL at the trained edge) gets the
+            # one-sided difference into its open side (the steps 0 and 2 eps away, divided by 2 eps as the others)
+            sh = (-1 if float(m.s.bound_hi[j]) == 0.0 else 1 if float(m.s.bound_lo[j]) == 0.0 else 0) \
+                if getattr(m.s, "bound_lo", None) is not None else 0
+            if sh:
+                print(f"{names_in[j]}: one-sided difference ({'down' if sh < 0 else 'up'})", flush=True)
+            cols.append(column(lambda s, j=j, sh=sh: set_pull(m, j, p_in[j] + (s + sh * (s != 0)) * a.eps), all_rows) / a.eps)
             names.append(names_in[j])
         for j in range(2 if a.smoke else len(names_in) - n_cnf):  # FF segment settings, prior sigma units
             def ff(s, j=j):
