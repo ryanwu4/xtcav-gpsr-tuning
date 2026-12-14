@@ -44,7 +44,7 @@ from run_stageD2_reach import ALL31, CAL_DEDICATED, VEFF_DEDICATED, get_setup, s
 from run_stageD_fit import orient_targets  # noqa: E402
 from xtcav_gpsr_tuning.fit import (ForwardModel, _nuisance_prior, calibrate_veff,  # noqa: E402
                                    charges_from_pulses, eval_loss_chunked)
-from xtcav_gpsr_tuning.segment import set_quads_kG  # noqa: E402
+from xtcav_gpsr_tuning.segment import element_by_name, set_quads_kG  # noqa: E402
 from xtcav_gpsr_tuning.stage_d import _u, conditioning, load_targets, provenance  # noqa: E402
 
 REPO = D3.REPO
@@ -81,6 +81,34 @@ S20 = {
     "E331": {"cnf": {k: (v, s) for (k, v), s in zip(_S20_0415.items(), (300.0, 300.0, 115.0, 150.0, 150.0, 150.0, 6.4, 4.25))},
              "ff": {k: (v, s) for (k, v), s in zip(_FF_E331_0640.items(), (2.17, 2.44, 2.98, 0.05, 0.05, 0.05, 0.05))}},
 }
+# 2026-12-03 beam (Ryan's 12-04 interview, docs/stageG_log.md 12-04): S20 readbacks of the deploy step records (median
+# over the fitted steps, constant all day), sigma 1 % of each magnet (the left-right differences: 1 % of the right
+# magnet). S1ER - S1EL reads 300.8 kG: held at 300.0, the edge of the trained range (RightMinusLeftSextupoles.DK).
+# Correctors at the readbacks here; the fits centre them on 0 (--ff-correctors-zero D1203 0.015, Ryan 12-04).
+_S20_1203 = {"S1ELkG": 683.764, "S2ELkG": -3715.389, "S3ELkG": -1150.027, "S1ER_dkG": 300.0,
+             "S2ER_dkG": -3487.365 + 3715.389, "S3ER_dkG": -1149.994 + 1150.027, "Q19851kG": -63.9345, "Q19871kG": 44.9997}
+_FF_1203 = {"Q5FFkG": -71.798, "Q4FFkG": -87.071, "Q3FFkG": 106.607,
+            "XC1FFkG": 0.00148, "YC1FFkG": 0.01861, "YC2FFkG": 0.02215, "XC3FFkG": 0.04385}
+S20["D1203"] = {"cnf": {k: (v, s) for (k, v), s in zip(_S20_1203.items(), (6.84, 37.2, 11.5, 9.85, 34.9, 11.5, 0.64, 0.45))},
+                "ff": {k: (v, s) for (k, v), s in zip(_FF_1203.items(), (0.72, 0.87, 1.07, 0.01, 0.01, 0.01, 0.01))}}
+# 2026-12-04 beam, session D1204 (two-day fit, docs/stageG_twoday_orbit_plan.md, Ryan 12-06): the D1203 machinery on the
+# 12-04 records; BC20 magnets and movers unchanged from 12-03; FF readbacks = medians over the 12-04 fitted steps
+# (results/stageG/ff_orbit/orbit_1204.json): XC1FF / XC3FF re-steered overnight, Q3FF within its supply wander.
+_FF_1204 = {**_FF_1203, "Q3FFkG": 106.437, "XC1FFkG": -0.07804, "XC3FFkG": 0.08641}
+S20["D1204"] = {"cnf": dict(S20["D1203"]["cnf"]),
+                "ff": {k: (v, s) for (k, v), s in zip(_FF_1204.items(), (0.72, 0.87, 1.07, 0.01, 0.01, 0.01, 0.01))}}
+# Downstream of XTCAVF (live-model supply map: Q2FF <- 1910, Q0FF <- 3031, Q0D <- 3141, Q2D <- 3091)
+D1203_QUADS = {"Q2FF": 120.799, "Q1FF": -234.659, "Q0FF": 133.628, "Q0D": -115.824, "Q1D": 180.692, "Q2D": -115.825}
+D1203_SEL = "results/stageG/d1203/selection.json"
+D1203_CAL = {"+90": 12.84, "-90": 14.04}   # um/um: DAQs BEAMPHYS_20443 / 20444 (936.4 / 1024 um/deg, witness only)
+D1203_SIGN_BOUND = 0.05            # per-sign streak scale, hard bound (Ryan 12-04: per-sign scales +-5 %)
+D1203_RUN_SIGMA_DEG = 2.0          # per-block L1 / L2 offsets N(0, 2), hard limit at 2 sigma, zero mean over the fitted
+#                                    blocks (the session offsets carry the day's mean: held-out blocks use those alone)
+D1203 = {"l2_ref": None, "heldout": False}   # --d1203-l2-ref (model L2 at PDES -45), --d1203-heldout
+DEPLOY = ("D1203", "D1204")       # deploy-record sessions (12-03, 12-04): D1203's machinery (streak calibration, quads
+#                                   after XTCAVF, per-block offsets); D1204 has its own selection and L2 reference
+DEPLOY_CFG = {"D1204": {"sel": None, "l2_ref": None, "heldout": False}}   # --deploy-sel / --deploy-l2-ref SESSION ...
+PROGRESS = 0                       # --progress N: print the loss every N iterations (0 = off)
 FF_CORRECTORS = ("XC1FFkG", "YC1FFkG", "YC2FFkG", "XC3FFkG")
 MFFF_NEW = ("S1ER_dkG", "S2ER_dkG", "S3ER_dkG", "Q19851kG", "Q19871kG")
 # Energy-feedback frame (35-input bundles, 11-17): the linac energy-gain offsets are gone (the feedback holds the beam at
@@ -98,6 +126,8 @@ def is_mfff(norm):
 N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL = 16384, 12, None, 0.25
 RUN_GAIN = True                   # L2 scan gain per run (Ryan, 11-02); --shared-gain = D3's one gain
 BEAM_FRAME = False                # --beam-frame: render window centred on the beam (ForwardModel.beam_frame, 11-03)
+DTOTR2_DRIFT = True               # --no-dtotr2-drift (Ryan 12-06): screen at the lattice's DTOTR, no 0.6 m DTOTR2_CORR
+                                  # (the B5D36 scan, 54.9 mm, matches the lattice's 55.92, not the drift's 59.52)
 ROW_CORRECTION = True             # --no-row-correction: no row correction on any side (measured targets variant 'none', the
                                   # model's row correction off on every row), so the bend of x over energy stays in the
                                   # images and in the TCAV-off channel (Ryan 11-25, test on E300)
@@ -132,6 +162,10 @@ E331_DELAY = {}                   # --e331-delay-tcav0 SIGMA (11-18): E331 catho
 #                                   (Zack 11-19, Ryan's decision; 0.75 ps per unit, i.e. 7.41 / 8.91, until then). A fit
 #                                   file keeps its own centres (session_priors.e331_delay), which rebuild it.
 E331_DELAY_TCAV0 = {8.8: 8.16, 7.9: 7.16, 10.3: 9.16}
+FF_CORR_SHIFT = {}                # --ff-corrector-shift SESSION KEY KGM (12-06): with --ff-correctors-zero, that corrector's
+#                                   prior centre moved from 0 by KGM (a day's readback change against the day the zero refers to)
+FF_CORR_SIGMA = {}                # --ff-corrector-sigma SESSION KGM (12-06, Ryan: steer to the orbit): the four FF
+#                                   correctors keep the readback centre (S20 table) with width KGM; hard bound as --hard-sigma
 FF_CORR_ZERO = {}                 # --ff-correctors-zero SESSION SIGMA (11-18): the session's four FF correctors centred on 0
 #                                   with prior width SIGMA [kG.m] instead of the supply readbacks. A corrector's
 #                                   readback steers the machine's beam through unmodelled misalignments; in the ideal
@@ -152,12 +186,29 @@ NU_Y_SIGMA = {"E331": 0.10}
 # s = the energy-gated separation (fit.energy_gated_separation; measured: per-step mean of eg_sep_mean_um,
 # features_rowref2.npz, the targets' row convention). E300: no separation targets.
 W_SEP, SEP_REL, SEP_ABS_UM = 0.0, 0.10, 10.0
+# Image W1 terms (12-08, Ryan: known-answer test of L1 + W1; failmode_1207/images/slices_eval.py, transverse_eval.py):
+# --img-w1 NORM adds to each image's L1 the W1 of its column profile (time, or x when TCAV off) and of its row profile
+# (energy / screen y), each scaled to L1's noise unit: weight = L1 split-half floor / that W1's split-half floor (12-03,
+# median of 6 shot rows; used for every session), and divides the sum by NORM (1 = raw sum, 3 = same noise-floor level as
+# L1 alone). None = L1 only (unchanged).
+IMG_W1 = None
+W1_WEIGHTS = {"str": ((0.166 / 0.720, 0.166 / 0.226), (0.364 / 1.788, 0.364 / 0.255)),   # (column, row) per TCAV slot
+              "off": (0.313 / 1.049, 0.313 / 0.350)}
 SEP_FEATURES = "/home/rwu4/photoinjector-rl/XTCAV_analysis/sim2real/results/tier0_real_features/{}/features_rowref2.npz"
 # Target orientation per session (flip rows, swap signs). E300 = the D2 winner. E331: the streak direction at a
 # given TCAV phase label is REVERSED vs E300 (shot-jitter centroid slope at +90 deg: E300 -1016..-1098 um/deg,
 # E331 +925..+1147) while both model segments streak the same way (signed R15 +14.7 / +12.4), so the E331
 # camera signs map to the model slots without the swap (scripts/stageE_pairing_check.py, 11-03).
 HYP = {"E300": D3.HYP, "E331": (D3.HYP[0], not D3.HYP[1])}
+# 12-03: jitter slopes signed as E300 (+90 median -743, -90 +905 um/deg over the 127 chosen steps; d1203/jitter_slopes.json)
+HYP["D1203"] = D3.HYP
+# Energy axis (Ryan 12-04: April optics +-5 % unless DAQ 20445 arrives; it did): E331_20445 B5D36 scan 8-13 GeV/c gives
+# eta = 54.9 +- 1.1 mm on the camera's 31.22 um pixels, the D1203 segment's R36 59.5 mm -> energy scale 0.922 +- 0.02
+# (scripts/stageG_d1203_energy_cal.py, results/stageG/d1203/energy_cal.json)
+NU_Y_SIGMA["D1203"] = 0.02
+NU_Y_CENTRE = {"D1203": 0.922}
+SIGT_CENTRE_PS["D1203"] = (1.9, 1.9)   # placeholder until the TCAV0 measurement (--pulse-lengths D1203 W D)
+HYP["D1204"], NU_Y_SIGMA["D1204"], NU_Y_CENTRE["D1204"], SIGT_CENTRE_PS["D1204"] = D3.HYP, 0.02, 0.922, (1.9, 1.9)
 SMOKE = False                     # --smoke: only steps inside the current model's L2 box, few iterations  # Ryan 11-02: one E331 L1 offset (wide prior) + the per-run 2 deg shifts
 
 
@@ -262,7 +313,30 @@ def e331_runs():
     return runs
 
 
-SESSIONS = {"E300": e300_runs, "E331": e331_runs}
+def deploy_runs(session="D1203"):
+    """The deploy-record blocks (scripts/stageG_d1203_targets.py): one run per 30-min block; per step the L1 readback
+    (conditioning's l1_deltas) and the L2 PDES - pivot (scan values; model L2 = l2_ref + gain x scan + block shift)."""
+    c, sel = (D1203, D1203_SEL) if session == "D1203" else (DEPLOY_CFG[session], DEPLOY_CFG[session]["sel"])
+    assert c["l2_ref"] is not None, f"{session}: L2 reference (--d1203-l2-ref / --deploy-l2-ref; stageG_d1203_anchor.py)"
+    assert sel is not None, f"{session}: selection file (--deploy-sel)"
+    runs = []
+    for b in json.loads((REPO / sel).read_text()):
+        if b["heldout"] != c["heldout"]:
+            continue
+        mc = json.loads(Path(b["machine_config"]).read_text())
+        runs.append({"run": b["run"], "dataset": mc["dataset"], "machine_config": b["machine_config"],
+                     "l2_ref": float(c["l2_ref"]), "targets": b["targets"], "row_center": False,
+                     "pivot_scan_deg": 0.0, "l1_anchor_deg": mc["L1_anchor_deg"],
+                     "l1_deltas_deg": mc["L1_delta_per_step_deg"], "window": list(range(len(mc["L2_scan_vals_deg"]))),
+                     "heldout": [], "separation_ps": None, "off_only": False})
+    return runs
+
+
+def d1203_runs():
+    return deploy_runs("D1203")
+
+
+SESSIONS = {"E300": e300_runs, "E331": e331_runs, "D1203": d1203_runs, "D1204": lambda: deploy_runs("D1204")}
 
 
 # ----------------------------------------------------------------------------- building
@@ -271,6 +345,10 @@ def session_setup(setup, session):
     carries the 06:40 spectrometer quads (the FF quads read the same)."""
     if session == "E300":
         return setup
+    if session in DEPLOY:             # the 12-03 readbacks of the quads after XTCAVF (unchanged on 12-04)
+        seg = copy.deepcopy(setup.segment)
+        set_quads_kG(seg, D1203_QUADS, float(setup.spec["meta"]["ref_energy_eV"]))
+        return dataclasses.replace(setup, segment=seg, k1_pristine=None)
     mc = json.loads(Path(MC.format("E331_16021")).read_text())
     seg = copy.deepcopy(setup.segment)
     vm = {k[:-2]: mc["quad_mappings"]["value_match"][k]["kG"] for k in SPECTROMETER}
@@ -285,6 +363,8 @@ def session_setup(setup, session):
 def session_voltage(cfg, setup_s, session):
     if session == "E300":
         return cfg["voltage_V"] * VEFF_DEDICATED      # the D3 value: dedicated 04-15 calibration
+    if session in DEPLOY:             # the mean of the two signs; each sign's ratio in session_model
+        return calibrate_veff(setup_s, 0.5 * (D1203_CAL["+90"] + D1203_CAL["-90"]))
     return calibrate_veff(setup_s, E331_CAL_SCALED)
 
 
@@ -292,10 +372,12 @@ def build(session, runs, setup_s, cfg, mode, device):
     """Concatenated base rows, run index, scan offsets and oriented targets of one session."""
     bases, ridx, scans, tg, meta, rc = [], [], [], [], [], []
     for j, r in enumerate(runs):
-        mc = json.loads(Path(MC.format(r["dataset"])).read_text())
-        cfg_r = {**cfg, "machine_config": MC.format(r["dataset"]),
+        mc_path = r.get("machine_config", MC.format(r["dataset"]))
+        mc = json.loads(Path(mc_path).read_text())
+        cfg_r = {**cfg, "machine_config": mc_path,
                  "l1_anchor_deg": float(r.get("l1_anchor_deg", mc["L1_anchor_deg"])), "l2_ref_deg": r["l2_ref"]}
-        base = conditioning(setup_s, cfg_r) if not SMOKE else _cond_subset(setup_s, cfg_r, mc, r)
+        l1d = np.asarray(r["l1_deltas_deg"], float) if "l1_deltas_deg" in r else None   # D1203: L1 per step
+        base = conditioning(setup_s, cfg_r, l1d) if not SMOKE else _cond_subset(setup_s, cfg_r, mc, r)
         keys = setup_s.norm["knob_keys"]
         if session == "E331":
             base[:, keys.index(CHARGE_KEY)] = _u(setup_s.norm, CHARGE_KEY, E331_CHARGE_PC)
@@ -421,6 +503,9 @@ def hard_bounds(s, n_sigma, names):
 
 def session_model(model, sname, runs, cfg_d2, mode, device, seed):
     cfg, setup, _ = get_setup(model, device)
+    if not DTOTR2_DRIFT:             # before session_setup copies the segment and session_voltage calibrates V on it
+        dr = element_by_name(setup.segment, "DTOTR2_CORR")
+        dr.length = dr.length * 0.0
     cfg = {**cfg, "n_particles": N_PARTICLES}
     names = fit_knob_names(setup.norm["knob_keys"])
     s_setup = session_setup(setup, sname)
@@ -444,10 +529,28 @@ def session_model(model, sname, runs, cfg_d2, mode, device, seed):
                      row_center=True, fit_blur=True, run_idx=ridx.to(device), run_gain=RUN_GAIN,
                      beam_frame=BEAM_FRAME, row_center_rows=None if bool(rc.all()) else rc).to(device)
     m.session = sname
+    if sname in DEPLOY:                # per-sign streak: the camera sign each model slot (+1, -1) is compared with
+        cams = ("-90", "+90") if HYP[sname][1] else ("+90", "-90")
+        mean = 0.5 * (D1203_CAL["+90"] + D1203_CAL["-90"])
+        with torch.no_grad():
+            m.sign_v_ratio.copy_(torch.tensor([D1203_CAL[c] / mean for c in cams], dtype=torch.float64))
+        m.sign_v_bound = D1203_SIGN_BOUND
+        m.sign_v_frac.requires_grad_(True)
+        m.run_sigma_deg = D1203_RUN_SIGMA_DEG
+    if sname in NU_Y_CENTRE:           # a measured energy axis: prior centre and start there
+        m.log_nu_y_centre = float(np.log(NU_Y_CENTRE[sname]))
+        with torch.no_grad():
+            m.log_nu_y.fill_(m.log_nu_y_centre)
     if m.mfff:                         # Stage G: the session's FF segment settings and prior widths
         ffb, ffs = ({k: v[i] for k, v in S20[sname]["ff"].items()} for i in (0, 1))
         if sname in FF_CORR_ZERO:
             ffb.update({k: 0.0 for k in FF_CORRECTORS}), ffs.update({k: FF_CORR_ZERO[sname] for k in FF_CORRECTORS})
+            ffb.update(FF_CORR_SHIFT.get(sname, {}))
+            if sname in HARD_SIGMA:
+                m.set_ff_bound({k: HARD_SIGMA[sname] for k in FF_CORRECTORS})
+        if sname in FF_CORR_SIGMA:
+            assert sname not in FF_CORR_ZERO, f"{sname}: --ff-corrector-sigma or --ff-correctors-zero, not both"
+            ffs.update({k: FF_CORR_SIGMA[sname] for k in FF_CORRECTORS})
             if sname in HARD_SIGMA:
                 m.set_ff_bound({k: HARD_SIGMA[sname] for k in FF_CORRECTORS})
         if sname in HARD_SIGMA_INPUTS:     # every FF setting, the correctors at the tighter of the two limits
@@ -628,7 +731,10 @@ def chunk_loss(m, t, rows, ntot, w_q, w_off):
         imgs, splits, off, sep = m.forward_full(rows=rows, sep_cal_scaled=E331_CAL_SCALED)
     else:
         imgs, splits, off = m.forward_full(rows=rows)
-    per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1)) * t["weights"][:, rows]
+    per_img = (imgs - t["images"][:, rows]).abs().mul(t["mask"]).sum(dim=(-2, -1))
+    if IMG_W1 is not None:
+        per_img = (per_img + _w1_terms(imgs * t["mask"], t["images"][:, rows] * t["mask"], W1_WEIGHTS["str"])) / IMG_W1
+    per_img = per_img * t["weights"][:, rows]
     l = per_img.sum() / (2 * ntot)
     if use_sep:
         ok = torch.isfinite(r_sep)
@@ -638,8 +744,22 @@ def chunk_loss(m, t, rows, ntot, w_q, w_off):
     # NaN * 0 made the logged loss NaN (the gradient was already 0 there)
     d_split = ((splits - t["splits"][:, rows]).abs() * (t["weights"][:, rows] > 0)).nan_to_num(0.0)
     l = l + w_q * d_split.sum() / (2 * ntot)
-    d_off = (off - t["off"][rows]).abs().sum(dim=(-2, -1)) * t["off_weights"][rows]
+    d_off = (off - t["off"][rows]).abs().sum(dim=(-2, -1))
+    if IMG_W1 is not None:
+        d_off = (d_off + _w1_terms(off, t["off"][rows], W1_WEIGHTS["off"])) / IMG_W1
+    d_off = d_off * t["off_weights"][rows]
     return l + w_off * d_off.sum() / ntot
+
+
+def _w1_terms(a, b, w):
+    """a * W1(column profiles) + b * W1(row profiles) per image; w = (a, b), or one (a, b) per leading slot."""
+    wc = (torch.cumsum(a.sum(-2), -1) - torch.cumsum(b.sum(-2), -1)).abs().sum(-1)
+    wr = (torch.cumsum(a.sum(-1), -1) - torch.cumsum(b.sum(-1), -1)).abs().sum(-1)
+    if isinstance(w[0], tuple):                         # streaked (2, n): slot-wise weights
+        ca = torch.tensor([x[0] for x in w], dtype=wc.dtype, device=wc.device).view(-1, *([1] * (wc.dim() - 1)))
+        cb = torch.tensor([x[1] for x in w], dtype=wr.dtype, device=wr.device).view(-1, *([1] * (wr.dim() - 1)))
+        return ca * wc + cb * wr
+    return w[0] * wc + w[1] * wr
 
 
 def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
@@ -667,7 +787,8 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
                     l = w * chunk_loss(mm, t, rows, ntot, w_q, w_off)
                     l.backward()
                     tot += float(l.detach())
-        l_nuis = sum(_nuisance_prior(m, D3.L2_SIGMA_DEG, None, None, None, None, D3.L1_SIGMA_DEG) for m in models)
+        l_nuis = sum(_nuisance_prior(m, getattr(m, "run_sigma_deg", D3.L2_SIGMA_DEG), None, None, None, None,
+                                     getattr(m, "run_sigma_deg", D3.L1_SIGMA_DEG)) for m in models)
         l_cal = sum(_nuisance_prior(m, 0.0, NU_Y_SIGMA.get(m.session, cfg.get("nu_y_prior_sigma")), None, None,
                                     cfg.get("dtr_prior_sigma_frac") if (k == 0 or variant == "B") else None,
                                     D3.L1_SIGMA_DEG, latent=False) for k, m in enumerate(models))
@@ -684,7 +805,15 @@ def fit_multi(models, tgts, cfg, cfg_d2, iters, variant, seed=0, lr=0.04):
         tot += float(pen.detach())
         opt.step()
         sched.step()
+        with torch.no_grad():          # D1203 block offsets: zero mean over the blocks, hard limit at 2 sigma
+            for m in models:
+                b = getattr(m, "run_sigma_deg", None)
+                for p in ((m.l1_shift_deg, m.l2_shift_deg) if b is not None else ()):
+                    if p.requires_grad and p.numel() > 1:
+                        p.sub_(p.mean()).clamp_(-2.0 * b, 2.0 * b)
         hist.append((tot, img_part))
+        if PROGRESS and (i % PROGRESS == 0 or i == iters - 1):
+            print(f"  iter {i:4d}: loss {tot:.4f} img {img_part:.4f} ({time.strftime('%H:%M:%S')})", flush=True)
     return hist
 
 
@@ -698,7 +827,8 @@ def evaluate(models, tgts, cfg):
 
 
 STATE_KEYS = ("delta_raw", "delta_sess_raw", "dtr", "log_nu_y", "l2_shift_deg", "l1_shift_deg", "l2_gain_m1",
-              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac", "ff_pull", "l1_ep_resid_deg", "l1_drift_deg_h")
+              "blur_u", "l1_session_deg", "l2_session_deg", "veff_frac", "ff_pull", "l1_ep_resid_deg", "l1_drift_deg_h",
+              "sign_v_frac")
 
 
 def state(models):
@@ -742,10 +872,12 @@ def init_gains(models, paths):
 def configure_from_fit(d):
     """Set this module's settings as the fit that wrote the fit JSON `d` had them (model, frame, session priors,
     streak bound, frozen per-run L2, E300 windows), so make_models + load_state rebuild its models (diagnostics)."""
-    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP, E331_TARGETS_DIR, CHARGE_MODEL, ROW_CORRECTION
+    global MODEL, RUN_GAIN, BEAM_FRAME, N_PARTICLES, CHUNK, W_SEP, E331_TARGETS_DIR, CHARGE_MODEL, ROW_CORRECTION, DTOTR2_DRIFT, IMG_W1
     MODEL, RUN_GAIN, BEAM_FRAME = d["model"], d["run_gain"], d.get("beam_frame", False)
+    IMG_W1 = (d.get("img_w1") or {}).get("norm")
     CHARGE_MODEL = d.get("charge_model", "input")
     ROW_CORRECTION = d.get("row_correction", True)
+    DTOTR2_DRIFT = d.get("dtotr2_drift", True)
     E331_TARGETS_DIR = d.get("e331_targets")
     N_PARTICLES, CHUNK, W_SEP = d["n_particles"], d["chunk"], d.get("sep_term", {}).get("w_sep", W_SEP)
     tags, win = d.get("targets_tag_e300", "_streak0.6"), d.get("e300_windows", "step_selection.json")
@@ -758,6 +890,8 @@ def configure_from_fit(d):
     HARD_SIGMA.clear(), HARD_SIGMA.update(sp.get("hard_sigma", {}))
     HARD_SIGMA_INPUTS.clear(), HARD_SIGMA_INPUTS.update(sp.get("hard_sigma_inputs", {}))
     FF_CORR_ZERO.clear(), FF_CORR_ZERO.update(sp.get("ff_correctors_zero", {}))
+    FF_CORR_SHIFT.clear(), FF_CORR_SHIFT.update(sp.get("ff_corrector_shift", {}))
+    FF_CORR_SIGMA.clear(), FF_CORR_SIGMA.update(sp.get("ff_corrector_sigma", {}))
     E331_DELAY.clear(), E331_DELAY.update(sp.get("e331_delay", {}))
     E300_PEG.clear(), E300_PEG.update(sp.get("e300_peg", {}))
     BASE_OVERRIDE.clear(), BASE_OVERRIDE.update(sp.get("base_override", {}))
@@ -777,6 +911,18 @@ def configure_from_fit(d):
     VEFF_BOUND.update(sp.get("veff_bound", {}))
     FREEZE_RUN_L2.update(sp.get("freeze_run_l2", []))
     FREEZE_KNOBS.clear(), FREEZE_KNOBS.update(sp.get("freeze_knobs", []))
+    D1203.update({k: v for k, v in d.get("d1203", {}).items() if k in D1203})
+    for key, name in (("sel", "D1203_SEL"), ("sign_bound", "D1203_SIGN_BOUND"), ("run_sigma_deg", "D1203_RUN_SIGMA_DEG")):
+        if key in d.get("d1203", {}):                # selection file, streak bound and block-offset width of that fit
+            globals()[name] = d["d1203"][key]
+    for sn, c in d.get("deploy", {}).items():   # two-day fits (12-06): the other deploy sessions' selection / L2 reference
+        DEPLOY_CFG.setdefault(sn, {}).update({k: c[k] for k in ("sel", "l2_ref", "heldout") if k in c})
+    if "d1203" in d:                   # fits before the measured energy axis: centre 1, sigma 0.05
+        c, sg = d["d1203"].get("nu_y_centre"), d["d1203"].get("nu_y_sigma")
+        NU_Y_CENTRE.pop("D1203", None)
+        if c is not None:
+            NU_Y_CENTRE["D1203"] = c
+        NU_Y_SIGMA["D1203"] = sg if sg is not None else 0.05
 
 
 def load_state(models, st):
@@ -798,7 +944,7 @@ def summary(models, runs_of, metas):
         l1r = m.l1_run_shift_deg().detach().cpu()
         epi = getattr(m, "l1_ep_idx", None)
         for j, r in enumerate(runs):
-            mc = json.loads(Path(MC.format(r["dataset"])).read_text())
+            mc = json.loads(Path(r.get("machine_config", MC.format(r["dataset"]))).read_text())
             out[f"{meta[0]['session']}/{r['run']}"] = {
                 "l1_deg": float(r.get("l1_anchor_deg", mc["L1_anchor_deg"])) + float(l1r[j]) + l1s, "l1_session_deg": l1s,
                 **({"l1_episode": m.l1_episode_names[int(epi[j])], "l1_episode_resid_deg":
@@ -809,7 +955,8 @@ def summary(models, runs_of, metas):
                 "l2_at_pivot_deg": r["l2_ref"] + r.get("pivot_scan_deg", 0.0) + float(m.l2_shift_deg[j]) + l2s,
                 "row_center": r.get("row_center", True),
                 "nu_y": float(torch.exp(m.log_nu_y)), "v_eff_V": float(m.v_nominal * (1.0 + m.veff_fraction())),
-                "veff_frac": float(m.veff_fraction())}
+                "veff_frac": float(m.veff_fraction()),
+                "sign_streak": (m.sign_v_ratio * (1.0 + m.sign_v_bound * torch.tanh(m.sign_v_frac))).detach().cpu().tolist()}
     pulls = {}
     for m, meta in zip(models, metas):
         p = (m.delta_norm / m.s.sigma_norm).detach().cpu().numpy()
@@ -850,8 +997,8 @@ def score_full(st, sessions, variant, device):
 
 
 def main():
-    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP, E331_TARGETS_DIR, SUBSPACE, CHARGE_MODEL, ROW_CORRECTION
-    global LAMBDA_REACH, MODEL2
+    global N_PARTICLES, CHUNK, SUBSET, SUBSET_TAIL, MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP, E331_TARGETS_DIR, SUBSPACE, CHARGE_MODEL, ROW_CORRECTION, DTOTR2_DRIFT
+    global LAMBDA_REACH, MODEL2, IMG_W1
     ap = argparse.ArgumentParser()
     ap.add_argument("--sessions", nargs="+", default=["E300", "E331"])
     ap.add_argument("--variant", choices=["A", "B"], default="A")
@@ -870,6 +1017,10 @@ def main():
     ap.add_argument("--beam-frame", action="store_true", help="render window centred on the beam, not the screen axis")
     ap.add_argument("--charge-model", choices=("input", "pulses"), default="input",
                     help="charge of each bunch: input = share is the drive-fraction input; pulses = from pulse heights and lengths, as the simulation")
+    ap.add_argument("--no-dtotr2-drift", action="store_true",
+                    help="no 0.6 m DTOTR2_CORR drift after DTOTR (Ryan 12-06; the B5D36 scan matches the lattice)")
+    ap.add_argument("--nu-y-centre", nargs=2, action="append", default=[], metavar=("SESSION", "C"),
+                    help="DTOTR2 energy-axis prior centre for SESSION (overrides the default of the segment in use)")
     ap.add_argument("--no-row-correction", action="store_true",
                     help="no row correction on any side: measured targets variant 'none', the model's row correction off")
     ap.add_argument("--w-sep", type=float, default=W_SEP, help="weight of the E331 drive-witness separation term (0 = off)")
@@ -906,11 +1057,21 @@ def main():
                          "labels) with prior width SIGMA [ps]; default: the labels, width from the config (0.1 ps)")
     ap.add_argument("--ff-correctors-zero", nargs=2, action="append", default=[], metavar=("SESSION", "SIGMA"),
                     help="the session's four FF correctors centred on 0 with prior width SIGMA [kG.m] (not the readbacks)")
+    ap.add_argument("--ff-corrector-sigma", nargs=2, action="append", default=[], metavar=("SESSION", "KGM"),
+                    help="the session's four FF correctors at their readbacks (S20 table) with prior width KGM (12-06)")
+    ap.add_argument("--deploy-sel", nargs=2, action="append", default=[], metavar=("SESSION", "FILE"),
+                    help="deploy session (D1203 / D1204): selection file")
+    ap.add_argument("--deploy-l2-ref", nargs=2, action="append", default=[], metavar=("SESSION", "DEG"),
+                    help="deploy session (D1203 / D1204): model L2 [deg] at PDES -45")
+    ap.add_argument("--ff-corrector-shift", nargs=3, action="append", default=[], metavar=("SESSION", "KEY", "KGM"),
+                    help="with --ff-correctors-zero: move that corrector's prior centre from 0 by KGM [kG.m] (12-06)")
     ap.add_argument("--e331-targets", default=None, metavar="DIR",
                     help="known-answer E331 targets <DIR>/<run>.npz (repo-relative; stageG_truth_targets.py)")
     ap.add_argument("--subspace", nargs=2, default=None, metavar=("FILE", "WEIGHT"),
                     help="penalize the E331 input pulls outside the directions in FILE (stageG_e331_jacobian.py)")
     ap.add_argument("--lambda-reach", type=float, default=None, help="knob-prior weight (config: 1e-4)")
+    ap.add_argument("--img-w1", type=float, default=None, metavar="NORM",
+                    help="add the noise-floor-scaled W1 of each image's column and row profiles to its L1, sum / NORM (12-08)")
     ap.add_argument("--model2", default=None, help="two-surrogate fit: a second surrogate (same input box), all fitted "
                                                    "parameters shared, image loss = the mean of both (one session)")
     ap.add_argument("--e300-windows", default="step_selection.json",
@@ -927,7 +1088,30 @@ def main():
                     help="ranges of every fitted input end at the surrogate's box as seen from the session's base row")
     ap.add_argument("--session-knobs", nargs="+", default=[], metavar="KEY",
                     help="variant A: surrogate inputs kept per session besides charge, delay and the two pulse lengths")
+    ap.add_argument("--d1203-l2-ref", type=float, default=None,
+                    help="D1203: model L2 [deg] at PDES -45 (the separation anchor, stageG_d1203_anchor.py)")
+    ap.add_argument("--d1203-heldout", action="store_true", help="D1203: the held-out blocks instead of the fitted ones")
+    ap.add_argument("--d1203-sel", default=None, help="D1203: selection file (default results/stageG/d1203/selection.json; "
+                    "selection_eb.json = L2 per step from the BC14 energy budget, stageG_d1203_eb_configs.py)")
+    ap.add_argument("--d1203-sign-bound", type=float, default=None, help="D1203: per-sign streak scale bound (default 0.05)")
+    ap.add_argument("--d1203-run-sigma", type=float, default=None, help="D1203: block offset prior sigma, deg (default 2)")
+    ap.add_argument("--progress", type=int, default=0, help="print the loss every N iterations")
     args = ap.parse_args()
+    D1203.update({"l2_ref": args.d1203_l2_ref, "heldout": args.d1203_heldout})
+    for flag, name in ((args.d1203_sel, "D1203_SEL"), (args.d1203_sign_bound, "D1203_SIGN_BOUND"),
+                       (args.d1203_run_sigma, "D1203_RUN_SIGMA_DEG")):
+        if flag is not None:
+            globals()[name] = flag
+    for sn, f in args.deploy_sel:
+        if sn == "D1203":
+            globals()["D1203_SEL"] = f
+        else:
+            DEPLOY_CFG[sn]["sel"] = f
+    for sn, v in args.deploy_l2_ref:
+        (D1203 if sn == "D1203" else DEPLOY_CFG[sn])["l2_ref"] = float(v)
+    for sn, sg in args.ff_corrector_sigma:
+        FF_CORR_SIGMA[sn] = float(sg)
+    globals()["PROGRESS"] = args.progress
     SESSION_KNOBS_EXTRA[:] = args.session_knobs
     for sn, k, v in args.sigma:
         SIGMA_OVERRIDE.setdefault(sn, {})[k] = float(v)
@@ -942,6 +1126,13 @@ def main():
     MODEL, RUN_GAIN, SMOKE, BEAM_FRAME, W_SEP = args.model, not args.shared_gain, args.smoke, args.beam_frame, args.w_sep
     CHARGE_MODEL = args.charge_model
     ROW_CORRECTION = not args.no_row_correction
+    DTOTR2_DRIFT = not args.no_dtotr2_drift
+    if not DTOTR2_DRIFT:             # 12-07 fix: the measured axis over the segment in use. 0.922 was 54.9 mm (12-03 B5D36
+        for sn in ("D1203", "D1204"):   # scan) over the drift segment's R36 59.52 mm; without the drift R36 is 55.92 mm
+            if sn in NU_Y_CENTRE:
+                NU_Y_CENTRE[sn] = 54.9 / 55.92
+    for sn, c in args.nu_y_centre:
+        NU_Y_CENTRE[sn] = float(c)
     SESSIONS["E300"] = lambda: e300_runs(args.targets_tag, args.e300_windows)
     for sn, mu, sg in args.l2_session:
         L2_SESSION[sn] = (float(mu), float(sg))
@@ -955,6 +1146,9 @@ def main():
         HARD_SIGMA_INPUTS[sn] = float(n)
     for sn, sg in args.ff_correctors_zero:
         FF_CORR_ZERO[sn] = float(sg)
+    for sn, k, v in args.ff_corrector_shift:
+        assert k in FF_CORRECTORS, k
+        FF_CORR_SHIFT.setdefault(sn, {})[k] = float(v)
     if args.e331_delay_tcav0 is not None:
         E331_DELAY.update({"mode": "tcav0", "sigma_ps": float(args.e331_delay_tcav0),
                            "centres_ps": {str(k): v for k, v in E331_DELAY_TCAV0.items()}})
@@ -970,6 +1164,7 @@ def main():
     FREEZE_RUN_L2.update(args.freeze_run_l2)
     FREEZE_KNOBS.update(args.freeze_knobs)
     E331_TARGETS_DIR, LAMBDA_REACH, MODEL2 = args.e331_targets, args.lambda_reach, args.model2
+    IMG_W1 = args.img_w1
     if args.subspace:
         sd = json.loads((REPO / args.subspace[0]).read_text())
         SUBSPACE = (sd["names"], torch.tensor(sd["directions"], dtype=torch.float64), float(args.subspace[1]))
@@ -979,23 +1174,29 @@ def main():
     path.parent.mkdir(parents=True, exist_ok=True)
     out = {"tag": tag, "sessions": args.sessions, "variant": args.variant, "model": MODEL, "run_gain": RUN_GAIN,
            "n_particles": N_PARTICLES,
-           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME, "charge_model": CHARGE_MODEL, "row_correction": ROW_CORRECTION,
+           "chunk": CHUNK, "subset_frac": SUBSET, "subset_tail": SUBSET_TAIL, "targets_tag_e300": args.targets_tag, "e300_windows": args.e300_windows, "hyp": HYP, "beam_frame": BEAM_FRAME, "charge_model": CHARGE_MODEL, "row_correction": ROW_CORRECTION, "dtotr2_drift": DTOTR2_DRIFT,
            "sep_term": {"w_sep": W_SEP, "rel": SEP_REL, "abs_um": SEP_ABS_UM, "features": SEP_FEATURES},
            "init_state": args.init_state, "e331_targets": E331_TARGETS_DIR,
            "subspace": {"file": args.subspace[0], "weight": float(args.subspace[1])} if args.subspace else None,
            "lambda_reach": LAMBDA_REACH, "model2": MODEL2,
+           "img_w1": {"norm": IMG_W1, "weights": W1_WEIGHTS} if IMG_W1 is not None else None,
            "session_priors": {"l2": L2_SESSION, "l1": {k: (L1_SESSION_MU.get(k, 0.0), v) for k, v in L1_SESSION_SIGMA.items()},
                               "veff_sigma": VEFF_SIGMA, "veff_bound": VEFF_BOUND, "freeze_run_l2": sorted(FREEZE_RUN_L2),
                               "gain_sigma": GAIN_SIGMA, "gain_centre": GAIN_CENTRE, "q6e_kG": Q6E_KG,
                               "hard_sigma": HARD_SIGMA, "efb_sigma": EFB_SIGMA,
                               "hard_sigma_inputs": HARD_SIGMA_INPUTS,
-                              "ff_correctors_zero": FF_CORR_ZERO, "e331_delay": E331_DELAY, "e300_peg": E300_PEG, "base_override": BASE_OVERRIDE, "sigma_override": SIGMA_OVERRIDE,
+                              "ff_correctors_zero": FF_CORR_ZERO, "ff_corrector_shift": FF_CORR_SHIFT, "ff_corrector_sigma": FF_CORR_SIGMA, "e331_delay": E331_DELAY, "e300_peg": E300_PEG, "base_override": BASE_OVERRIDE, "sigma_override": SIGMA_OVERRIDE,
                               "box_bounds": sorted(BOX_BOUNDS), "session_knobs": list(SESSION_KNOBS_EXTRA),
                               "freeze_knobs": sorted(FREEZE_KNOBS), "l1_episodes": L1_EPISODES,
                               "pulse_lengths_ps": {"centre_W_D": SIGT_CENTRE_PS, "sigma": SIGT_SIGMA_PS,
                                                    "note": "Stage F bundles only (pulls list them)"}},
            "e331": {"spectrometer": "Q0D <- LGPS 3141, Q2D <- 3091", "rowref_matched": E331_ROWREF_MATCHED,
                     "gain_pivot": "BC14 centre", "nu_y_sigma": NU_Y_SIGMA, "windows": "BC14 feedback cut"},
+           "d1203": {**D1203, "sel": D1203_SEL, "cal_um_um": D1203_CAL, "sign_bound": D1203_SIGN_BOUND,
+                     "run_sigma_deg": D1203_RUN_SIGMA_DEG, "quads_kG": D1203_QUADS, "s20": S20["D1203"],
+                     "nu_y_centre": NU_Y_CENTRE.get("D1203"), "nu_y_sigma": NU_Y_SIGMA.get("D1203")},
+           "deploy": {sn: {**c, "s20": S20[sn], "nu_y_centre": NU_Y_CENTRE.get(sn), "nu_y_sigma": NU_Y_SIGMA.get(sn)}
+                      for sn, c in DEPLOY_CFG.items() if sn in args.sessions},
            "fits": [],
            "provenance": provenance(REPO / "configs" / "fit_stageD2W_15673.yaml")}
     best = None

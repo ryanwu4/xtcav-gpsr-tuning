@@ -587,6 +587,7 @@ class ForwardModel(torch.nn.Module):
         self.delta_raw = torch.nn.Parameter(torch.zeros(nfit, dtype=torch.float64))
         self.dtr = torch.nn.Parameter(torch.zeros(3, dtype=torch.float64))  # frac k1
         self.log_nu_y = torch.nn.Parameter(torch.zeros((), dtype=torch.float64))
+        self.log_nu_y_centre = 0.0  # prior centre of log_nu_y (D1203: a measured energy axis, DAQ E331_20445)
         # v2 per-bunch physics nuisances (scale_bunch); default-off = v1 behavior
         self.log_sdelta = torch.nn.Parameter(torch.zeros((), dtype=torch.float64),
                                              requires_grad=fit_sdelta)
@@ -600,6 +601,12 @@ class ForwardModel(torch.nn.Module):
         self.veff_frac = torch.nn.Parameter(torch.zeros((), dtype=torch.float64),
                                             requires_grad=fit_veff)
         self.veff_bound = None    # Stage F: hard bound on the voltage fraction (veff_frac is then the tanh argument)
+        # Per-sign streak (12-03 beam, Ryan 12-04): the two TCAV signs' calibrations differ (936 / 1024 um/deg), so
+        # each sign's voltage is v_nominal x sign_v_ratio[slot] x (1 + sign_v_bound * tanh(sign_v_frac[slot])),
+        # slot 0 = sign +1, 1 = sign -1. Defaults (ratio 1, frac frozen at 0) leave every other fit unchanged.
+        self.register_buffer("sign_v_ratio", torch.ones(2, dtype=torch.float64))
+        self.sign_v_frac = torch.nn.Parameter(torch.zeros(2, dtype=torch.float64), requires_grad=False)
+        self.sign_v_bound = 0.0
 
         # beam latent (Stage D2)
         if latent_mode not in LATENT_MODES:
@@ -946,7 +953,11 @@ class ForwardModel(torch.nn.Module):
 
     def _track(self, beam, sign: float, phi_deg: float):
         """Track at TDC sign×V, phase phi_deg."""
-        self._tdc.voltage = sign * self.v_nominal * (1.0 + self.veff_fraction())
+        v = sign * self.v_nominal * (1.0 + self.veff_fraction())
+        if sign:
+            j = 0 if sign > 0 else 1
+            v = v * self.sign_v_ratio[j] * (1.0 + self.sign_v_bound * torch.tanh(self.sign_v_frac[j]))
+        self._tdc.voltage = v
         self._tdc.phase = torch.tensor(phi_deg / 360.0, dtype=torch.float64,
                                        device=self.base.device)
         return self.s.segment.track(beam)
@@ -1239,7 +1250,7 @@ def _nuisance_prior(model, l2ref_sigma_deg=0.3, nu_y_sigma_ln=None,
         # beam latent (Stage D2): the model's own p(s|knobs), same χ² units
         l = l + model.latent_chi2()
     if nu_y_sigma_ln is not None:
-        l = l + (model.log_nu_y / nu_y_sigma_ln) ** 2
+        l = l + ((model.log_nu_y - getattr(model, "log_nu_y_centre", 0.0)) / nu_y_sigma_ln) ** 2
     if sdelta_sigma_ln is not None and model.log_sdelta.requires_grad:
         l = l + (model.log_sdelta / sdelta_sigma_ln) ** 2
     if ex_sigma_ln is not None and model.log_ex.requires_grad:
